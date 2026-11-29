@@ -1,0 +1,23 @@
+﻿{
+  "name": "순정 최소 설치",
+  "options": {
+    "source_iso": "",
+    "edition": "Pro",
+    "account": "User",
+    "computer_name": "",
+    "auto_logon": true,
+    "partition": "manual",
+    "bypass_tpm": true,
+    "bypass_nro": true,
+    "auto_reboot": false,
+    "extra_usb": false,
+    "out_dir": "",
+    "iso_name": "Windows11_순정최소.iso",
+    "work_dir": "C:\\WinBuild",
+    "iso_label": "WIN_CUSTOM",
+    "install_adk": true
+  },
+  "programs": [],
+  "bloat": [],
+  "downloads": []
+}

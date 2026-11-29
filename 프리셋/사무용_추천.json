@@ -1,0 +1,55 @@
+﻿{
+  "name": "사무용 추천",
+  "options": {
+    "source_iso": "",
+    "edition": "Pro",
+    "account": "User",
+    "computer_name": "",
+    "auto_logon": true,
+    "partition": "manual",
+    "bypass_tpm": true,
+    "bypass_nro": true,
+    "auto_reboot": true,
+    "extra_usb": true,
+    "out_dir": "",
+    "iso_name": "Windows11_사무용.iso",
+    "work_dir": "C:\\WinBuild",
+    "iso_label": "WIN_CUSTOM",
+    "install_adk": true
+  },
+  "programs": [
+    "sumatra",
+    "obs",
+    "whale"
+  ],
+  "bloat": [
+    "onedrive",
+    "edge_cleanup",
+    "xbox",
+    "bing",
+    "teams",
+    "clipchamp",
+    "solitaire",
+    "feedback",
+    "tips",
+    "gethelp",
+    "copilot",
+    "widgets",
+    "officehub",
+    "mr",
+    "cortana",
+    "family",
+    "ads",
+    "searchweb"
+  ],
+  "downloads": [
+    "7zip",
+    "notepadpp",
+    "vlc",
+    "imageglass",
+    "onlyoffice",
+    "potplayer",
+    "everything",
+    "localsend"
+  ]
+}

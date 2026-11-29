@@ -1,0 +1,68 @@
+﻿윈도우 커스텀 빌더 — 함께 쓰이는 프로그램들의 라이선스 고지
+============================================================
+제작자: 장주영 (Jang Juyoung) · 최종 갱신: 2026-11-28
+
+이 프로그램(Win_Custom_GUI_Builder)은 순수 파이썬 + tkinter 로 만든 자체 프로그램이며,
+아래 프로그램들의 '설치 파일을 내려받아 설치해 주는 기능'만 제공합니다.
+아래 프로그램의 코드를 이 프로그램에 넣어 배포하지는 않습니다.
+설치 파일은 각 프로그램의 공식 배포처에서 그때그때 내려받습니다.
+
+
+1. 이 프로그램 자체
+---------------------------------------------------------------------
+  · Python (PSF License) — 실행 환경. 배포본(exe)에는 파이썬 런타임이 함께 묶여 있습니다.
+  · tkinter / Tcl / Tk (BSD-style, Tcl/Tk License) — 화면 구성.
+  · Microsoft ADK 의 oscdimg.exe — ISO 제작에 쓰이며, 마이크로소프트가 배포하는 도구를
+    사용자의 PC 에 설치해 씁니다(이 프로그램에 포함해 배포하지 않음).
+  · 아이콘(아이콘.ico/.png)은 이 프로그램을 위해 직접 그린 것이며, 자유롭게 함께
+    배포할 수 있습니다.
+
+
+2. 'GitHub 베스트 오픈소스' 목록 (2026-11-28 기준 최신 릴리스 확인)
+---------------------------------------------------------------------
+  · Microsoft PowerToys   MIT License        github.com/microsoft/PowerToys
+  · LocalSend            MIT License        github.com/localsend/localsend
+  · ShareX               GPL-3.0            github.com/ShareX/ShareX
+  · Flow Launcher        MIT License        github.com/Flow-Launcher/Flow.Launcher
+  · QuickLook            GPL-3.0            github.com/QL-Win/QuickLook
+  · UniGetUI (구 WingetUI) MIT License       github.com/marticliment/UniGetUI
+  · EarTrumpet           MIT License        github.com/File-New-Project/EarTrumpet
+  · NanaZip              MIT License        github.com/M2Team/NanaZip
+
+  ※ EarTrumpet·NanaZip 은 GitHub 에 설치 .exe 가 없어(Store/MSIX 전용)
+    설치할 때 winget(Microsoft Store 설치 도우미)으로 받습니다.
+
+
+3. '오픈소스·프리웨어 유틸 내려받기' 목록
+---------------------------------------------------------------------
+  오픈소스
+  · 7-Zip                LGPL-2.1 (+ unRAR 제한)   www.7-zip.org
+  · Notepad++            GPL-3.0                    notepad-plus-plus.org
+  · VLC 미디어 플레이어   GPL-2.0                    www.videolan.org
+  · HandBrake            GPL-2.0                    handbrake.fr
+  · ImageGlass           GPL-3.0                    imageglass.org
+  · KeePassXC            GPL-2.0 / GPL-3.0          keepassxc.org
+  · ONLYOFFICE Desktop   AGPL-3.0                   onlyoffice.com
+  · Rufus                GPL-3.0                    rufus.ie
+
+  프리웨어 (무료지만 오픈소스는 아님 — 기업 사용 조건을 확인하세요)
+  · 팟플레이어            프리웨어 (개인 무료, 기업용은 별도 확인)  potplayer.daum.net
+  · Everything           프리웨어 (개인·기업 무료)               voidtools.com
+  · Google Drive         무료 공식 앱 (Google 이용약관)          google.com/drive
+  · iCloud (Apple)       무료 공식 앱 (Apple 이용약관) · Store 판  apple.com/icloud
+
+
+4. 라이선스 전문은 어디서
+---------------------------------------------------------------------
+  · MIT / GPL / LGPL / AGPL / BSD 전문은 각 프로젝트의 저장소(LICENSE 파일)나
+    https://opensource.org/licenses , https://www.gnu.org/licenses 에서 볼 수 있습니다.
+  · GPL 계열 프로그램을 다시 배포할 때는 그 프로그램의 소스 제공 의무가 함께 생깁니다.
+    (이 프로그램은 설치 파일을 사용자의 PC 로 내려받게만 하므로, 그 의무는
+     해당 프로그램을 재배포하는 사람에게 생깁니다.)
+
+
+5. 윈도우
+---------------------------------------------------------------------
+  · Windows 11 / Windows 10 ISO 와 윈도우 자체의 권리는 마이크로소프트에 있습니다.
+    이 프로그램은 원본 ISO 를 수정·재배포하지 않습니다.
+  · 이 프로그램은 윈도우 정품 인증을 우회하지 않습니다.

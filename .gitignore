@@ -1,0 +1,31 @@
+# 빌드 산출물
+build/
+dist/
+*.spec.bak
+
+# 파이썬 캐시
+__pycache__/
+*.py[cod]
+*.pyo
+
+# 프로그램이 만드는 파일 (사용자 PC 기록)
+창설정.json
+build_log.txt
+빌드준비/
+*.iso
+!build_custom_win11_iso.bat
+
+# 추가 설치 파일·ISO 는 저장소에 올리지 않음 (사용자가 직접 준비)
+추가설치/*.exe
+추가설치/*.msi
+추가설치/*.zip
+!추가설치/여기에_추가_설치파일_넣기.txt
+tools/*.exe
+프리셋/테스트_*.json
+
+# OS·편집기 잡동사니
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
