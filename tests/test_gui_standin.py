@@ -340,5 +340,53 @@ class GuiTest(unittest.TestCase):
         self.assertIn("ISO 제작 준비 완료", self.app.logbox.get("1.0", "end"))
 
 
+class ElevateTest(unittest.TestCase):
+    """관리자 권한으로 다시 열기 — 윈도우 밖에서는 절대 건드리지 않는다."""
+
+    class FakeShell32:
+        def __init__(self, admin=False, rc=42):
+            self.admin = admin
+            self.rc = rc
+            self.calls = []
+
+        def IsUserAnAdmin(self):
+            return self.admin
+
+        def ShellExecuteW(self, *args):
+            self.calls.append(args)
+            return self.rc
+
+    def _with_shell32(self, shell32, platform, argv=("WinBuilder.pyw",)):
+        fake_ctypes = mock.MagicMock()
+        fake_ctypes.windll.shell32 = shell32
+        with mock.patch.object(gui.sys, "platform", platform), \
+                mock.patch.object(gui.sys, "argv", list(argv)), \
+                mock.patch.dict(sys.modules, {"ctypes": fake_ctypes}):
+            return gui.relaunch_as_admin()
+
+    def test_does_nothing_off_windows(self):
+        sh = self.FakeShell32()
+        self.assertFalse(self._with_shell32(sh, "linux"))
+        self.assertEqual(sh.calls, [])
+
+    def test_skips_when_already_admin(self):
+        sh = self.FakeShell32(admin=True)
+        self.assertFalse(self._with_shell32(sh, "win32"))
+        self.assertEqual(sh.calls, [])
+
+    def test_relaunches_with_runas(self):
+        sh = self.FakeShell32(admin=False, rc=42)
+        self.assertTrue(self._with_shell32(sh, "win32"))
+        self.assertEqual(len(sh.calls), 1)
+        args = sh.calls[0]
+        self.assertEqual(args[1], "runas")
+        self.assertIn("WinBuilder.pyw", args[3])
+
+    def test_stays_open_when_user_declines_uac(self):
+        sh = self.FakeShell32(admin=False, rc=5)      # 사용자가 [아니오]
+        self.assertFalse(self._with_shell32(sh, "win32"))
+        self.assertEqual(len(sh.calls), 1)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

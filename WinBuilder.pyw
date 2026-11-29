@@ -36,6 +36,29 @@ if sys.stdout is None or sys.stderr is None:
 sys.path.insert(0, str(HERE))
 import win_builder_core as core  # noqa: E402
 
+
+def relaunch_as_admin() -> bool:
+    """ISO 제작(DISM · oscdimg)에 필요한 관리자 권한으로 스스로 다시 열기.
+
+    · 윈도우에서만 동작한다 (다른 OS 에서는 아무 것도 하지 않고 False).
+    · 이미 관리자이거나, 사용자가 권한 요청에서 [아니오]를 누르면
+      False 를 돌려주고 그대로 창을 연다 — 권한 없이도 설정 점검·미리보기는 된다.
+    · 새로 띄웠으면 True — 이 창은 바로 닫는다(창이 두 개 뜨지 않게).
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        if ctypes.windll.shell32.IsUserAnAdmin():
+            return False
+        exe = sys.executable or "pythonw.exe"
+        params = " ".join('"%s"' % a for a in [str(Path(sys.argv[0]).resolve()), *sys.argv[1:]])
+        rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", exe, params, str(HERE), 1)
+    except Exception:
+        return False
+    return int(rc or 0) > 32          # 32 초과 = 성공, 5 = 사용자가 [아니오]
+
+
 STATE_FILE = HERE / "창설정.json"
 
 FONT_NAME = "맑은 고딕"
@@ -1517,6 +1540,8 @@ class WinBuilderApp:
 
 
 def main():
+    if relaunch_as_admin():
+        return                        # 관리자 권한으로 다시 열었으니 이 창은 끝낸다
     root = tk.Tk()
     try:
         root.geometry("1280x900")

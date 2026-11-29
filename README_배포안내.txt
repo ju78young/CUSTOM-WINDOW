@@ -11,6 +11,19 @@
   · [GitHub 인기 저장소(Trending) 보러가기] 버튼
 
 
+■ 설치형(Setup.exe) 만들기 — 리눅스·윈도우 어디서든
+  python3 build_setup.py
+     → dist\WinCustomBuilder-Setup-v1.0.1.exe  (약 15MB)
+  · 윈도우용 파이썬 3.12(tkinter·tcl/tk 포함)를 함께 넣어, 파이썬이 없는 PC 에서도
+    창이 바로 뜨게 만듑니다. (윈도우 embeddable 파이썬에는 tkinter 가 없어 안 됩니다)
+  · 설치 위치는 내 계정 폴더(%LOCALAPPDATA%\WinCustomBuilder), 설치에 관리자 권한 불필요.
+  · ISO 제작에 필요한 관리자 권한은 프로그램을 열 때 스스로 요청합니다
+    (WinBuilder.pyw 의 relaunch_as_admin — 거절하면 권한 없이 창은 뜽니다).
+  · python3 build_setup.py --verify 로 만든 설치 파일 안을 다시 열어
+    tkinter·tcl/tk·프로그램 파일이 들어갔는지, 회사 전용 정보·개인정보·시크릿이 없는지 확인합니다.
+  · 인터넷이 필요합니다 (윈도우용 파이썬 1회 내려받기, build\cache 에 남습니다).
+
+
 ■ 배포 파일(exe) 만들기 — 윈도우 PC 에서
   1. 이 폴더를 통째로 윈도우 PC 에 풉니다.
   2. build_exe.bat 더블클릭

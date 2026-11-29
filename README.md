@@ -28,15 +28,23 @@
 
 ## 빠른 시작
 
+**설치형 — 권장**
+
 1. **내려받기** — [Releases](https://github.com/ju78young/CUSTOM-WINDOW/releases/latest)에서
-   `WinCustomBuilder-v1.0.0.zip`을 받아 압축을 풉니다.
-2. **실행** — `실행.bat`을 더블클릭하고 관리자 권한을 허용합니다.
-   (미리 빌드해 둔 `WinCustomBuilder.exe`가 있으면 `실행.bat`이 그것을 열고, 없으면 파이썬으로 실행합니다.)
-3. **원본 ISO 넣기** — 마이크로소프트 공식 페이지에서 받은 윈도우 11/10 ISO를 같은 폴더(또는 그 위 폴더)에 둡니다.
+   `WinCustomBuilder-Setup-v1.0.1.exe`를 받아 더블클릭합니다.
+   파이썬이 없어도 창이 바로 뜹니다(파이썬 3.12 + tkinter가 함께 설치됩니다).
+   내 계정 폴더(`%LOCALAPPDATA%\WinCustomBuilder`)에 설치되며 설치에 관리자 권한은 필요 없습니다.
+   바탕화면·시작 메뉴 바로가기와 제거 프로그램(Windows 설정 → 앱)이 함께 만들어집니다.
+2. **실행** — 바탕화면의 **윈도우 커스텀 빌더** 아이콘을 누르고, 관리자 권한을 묻으면 **[예]**.
+   (ISO 제작에 필요한 권한이라 열 때 한 번 묻습니다. [아니오]를 눌러도 창은 열립니다.)
+3. **원본 ISO 넣기** — 마이크로소프트 공식 페이지에서 받은 윈도우 11/10 ISO를 설치 폴더(또는 그 위 폴더)에 둡니다.
    창의 `[Windows 11]` / `[Windows 10]` 버튼이 공식 다운로드 페이지를 열어 줍니다.
 4. **고르기** — 판·계정·프로그램·정리할 기본 앱을 체크합니다.
 5. **제작** — `▶ 커스텀 ISO 제작 시작`을 누릅니다. 진행률과 로그가 오른쪽에 표시됩니다.
 6. **USB 만들기** — 완성된 ISO를 Rufus나 [Ventoy](https://www.ventoy.net)로 USB에 넣고 부팅합니다.
+
+**무설치(소스 판)** — 설치 없이 쓰려면 `WinCustomBuilder-v1.0.1.zip`을 받아 압축을 풀고
+`실행.bat`을 더블클릭합니다(파이썬이 없으면 자동 설치).
 
 > Ventoy를 쓸 때는 부팅 메뉴에서 `Boot in normal mode`를 고르세요. 그래야 `autounattend.xml`이 정상 동작합니다.
 
@@ -47,9 +55,23 @@
 | 운영체제 | 윈도우 10 / 11 (64비트) |
 | 원본 ISO | 마이크로소프트 공식 윈도우 11 또는 10 ISO |
 | 여유 공간 | 25GB 이상 (원본 ISO + 작업 폴더 + 결과 ISO) |
-| 권한 | 관리자 권한 (ISO 제작 시 필요) |
+| 권한 | ISO 제작 시 관리자 권한 (설치에는 필요 없음 — 프로그램이 열 때 한 번 묻습니다) |
 | USB | 16GB 이상, NTFS 포맷 |
 | 기타 | ISO 제작 도구(`oscdimg.exe`)가 없으면 Microsoft ADK 배포 도구를 자동으로 내려받아 설치합니다(인터넷 필요) |
+
+## 설치형(Setup.exe) 만들기 (선택)
+
+리눅스·윈도우 어디서든 만들 수 있습니다 (NSIS 3.11 + 윈도우용 파이썬 3.12를 묶음).
+
+```bash
+python3 build_setup.py             # dist/WinCustomBuilder-Setup-v1.0.1.exe
+python3 build_setup.py --stage only   # 묶을 내용만 만들고 멈춤
+python3 build_setup.py --verify       # 만든 Setup.exe 안을 다시 열어 구성 검사
+```
+
+설치형에는 **윈도우용 파이썬 3.12(tkinter·tcl/tk 포함)** 와 프로그램 파일·프리셋·작업 폴더가 들어갑니다.
+윈도우 임베디드(embeddable) 파이썬에는 tkinter/tcl/tk가 빠져 있어 창이 뜨지 않으므로,
+설치형 배포판(python-build-standalone)을 그대로 씁니다.
 
 ## exe로 만들기 (선택)
 
@@ -81,6 +103,7 @@
 
 ```
 WinCustomBuilder.exe        실행파일 (빌드 후)
+설치형은 python\\ 폴더 안의 pythonw.exe 로 창을 엽니다
 실행.bat                    창 열기 (exe가 있으면 exe를, 없으면 파이썬으로)
 WinBuilder.pyw              창 프로그램 (Tkinter)
 win_builder_core.py         엔진 — ISO 찾기, 무인 파일 생성, 내려받기, GitHub 베스트 목록
@@ -93,6 +116,7 @@ setup\                      ISO 안에 들어갈 스크립트 원본 (app_lib.ps
 tools\                      oscdimg.exe를 직접 넣어 둘 수 있음
 build_exe.bat               WinCustomBuilder.exe 빌드
 WinCustomBuilder.spec       PyInstaller 빌드 설정
+build_setup.py              설치형(Setup.exe) 빌드 — 내장 파이썬 + NSIS
 build_check.py              배포 폴더 점검 (build_exe.bat이 자동 실행)
 tests\                      자동 테스트 · UI 도식/아이콘 생성 스크립트
 사용법.txt                  사용자용 설명서 (화면별 사용법·문제 해결)
@@ -105,7 +129,7 @@ UI_배치도식.png             화면 배치 도식
 ## 개발자용 — 테스트
 
 ```bash
-python3 tests/run_tests.py             # 엔진·화면(대역)·빌드 파일·문서 검사 77개
+python3 tests/run_tests.py             # 엔진·화면(대역)·빌드 파일·문서 검사 81개
 python3 tests/run_tests.py --online    # 내려받기 주소까지 실제 확인 (인터넷 필요)
 python3 tests/make_ui_diagram.py       # UI_배치도식.png 다시 그리기 (matplotlib)
 python3 tests/make_icon.py             # 아이콘.ico / 아이콘.png 다시 만들기 (Pillow)
