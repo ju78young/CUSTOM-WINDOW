@@ -320,9 +320,12 @@ class TestPublicSafety(unittest.TestCase):
     def test_no_company_traces(self):
         """코드·설정·안내문 어디에도 회사 전용 표시가 없어야 한다."""
         problems = []
+        skip = {"tests", "build", "dist", ".git", "__pycache__", "빌드준비"}
         for path in PKG.rglob("*"):
-            if not path.is_file() or "tests" in path.parts:
-                continue          # 검사 코드 자신은 검사 대상이 아니다
+            if not path.is_file():
+                continue
+            if skip & set(path.relative_to(PKG).parts):
+                continue          # 검사 코드·빌드 산출물은 검사 대상이 아니다
             if path.suffix.lower() not in (".py", ".pyw", ".ps1", ".bat", ".txt", ".json", ".ini", ".md"):
                 continue
             text = path.read_text(encoding="utf-8", errors="replace")
