@@ -44,9 +44,12 @@ class TestAutounattend(unittest.TestCase):
         self.assertIn("<Name>User</Name>", xml)
         self.assertIn("Korea Standard Time", xml)
         cmds = root.findall(".//u:FirstLogonCommands/u:SynchronousCommand", NS)
-        self.assertEqual(len(cmds), 2)
-        self.assertIn("remove_bloat.ps1", cmds[0].find("u:CommandLine", NS).text)
-        self.assertIn("install_apps.ps1", cmds[1].find("u:CommandLine", NS).text)
+        self.assertEqual(len(cmds), 3)
+        # 네트워크 설정이 프로그램 설치보다 먼저 와야 한다
+        self.assertIn("set_network.ps1", cmds[0].find("u:CommandLine", NS).text)
+        self.assertIn("remove_bloat.ps1", cmds[1].find("u:CommandLine", NS).text)
+        self.assertIn("install_apps.ps1", cmds[2].find("u:CommandLine", NS).text)
+        self.assertEqual([c.find("u:Order", NS).text for c in cmds], ["1", "2", "3"])
         self.assertIn(core.CREDIT, xml)          # 만든 사람 표기
 
     def test_manual_partition_has_no_diskconfig(self):
@@ -110,7 +113,7 @@ class TestScripts(unittest.TestCase):
         self.assertIn("Invoke-AppInstall", ps)
         self.assertIn("'OBS Studio'", ps)
         self.assertIn("-Arguments '/S'", ps)
-        self.assertIn("-WorkDir (Join-Path $AppsDir 'AppFolder')", ps)
+        self.assertIn("-WorkingDirectory (Join-Path $AppsDir 'AppFolder')", ps)
         self.assertIn("Invoke-WingetInstall -Name 'iCloud (Apple)' -Id '9PKTQ5699M62' -Source 'msstore'", ps)
         self.assertIn("Invoke-WingetInstall -Name 'EarTrumpet' -Id 'File-New-Project.EarTrumpet' -Source 'winget'", ps)
         self.assertIn("Invoke-PortableCopy", ps)
@@ -171,7 +174,8 @@ class TestStage(unittest.TestCase):
         bloat = [b for b in core.BLOAT_ITEMS if b["id"] == "onedrive"]
         result = core.prepare_stage(opts(), apps, bloat, stage_dir=self.tmp / "stage")
         for key in ("autounattend", "setupcomplete", "install_apps", "remove_bloat",
-                    "manifest", "config", "app_lib.ps1"):
+                    "manifest", "config", "app_lib.ps1", "set_network.ps1",
+                    "network_ini", "network_sample"):
             self.assertTrue(Path(result["files"][key]).exists(), key)
         xml = Path(result["files"]["autounattend"]).read_text(encoding="utf-8")
         ET.fromstring(xml.replace("__IMAGE_INDEX__", "6"))
@@ -410,6 +414,247 @@ class TestGithubBest(unittest.TestCase):
         self.assertIsNone(core.find_winget_fallback("7zip"))     # GitHub 베스트가 아니면 없음
         ps = core.build_install_apps_ps1(opts(), [fb])
         self.assertIn("Invoke-WingetInstall -Name 'Microsoft PowerToys' -Id 'Microsoft.PowerToys'", ps)
+
+
+class TestInstallerMatching(unittest.TestCase):
+    """[1] 여러 프로그램을 골라도 각자 자기 설치 파일을 찾는지.
+
+    예전 버그: pattern 이 없는 항목(내려받은 유틸·추가설치 파일)은 '*.exe' 로 찾아서
+    늘 첫 번째 파일 하나만 실행됐다.
+    """
+
+    def apps(self):
+        return [
+            {"id": "file:setupa.exe", "name": "프로그램 A", "target": "SetupA.exe",
+             "path": r"C:\\x\\SetupA.exe", "args": "/S", "fallbacks": [], "timeout": 10,
+             "verify": [], "installer": "inno", "mode": "auto"},
+            {"id": "file:setupb.exe", "name": "프로그램 B", "target": "SetupB.exe",
+             "path": r"C:\\x\\SetupB.exe", "args": "", "fallbacks": [], "timeout": 10,
+             "verify": [], "installer": "nsis", "mode": "auto"},
+        ]
+
+    def test_patterns_are_exact_file_names(self):
+        for app in self.apps():
+            patterns = core.installer_patterns(app)
+            self.assertEqual(patterns[0], app["target"])
+            self.assertNotIn("*.exe", patterns)
+
+    def test_each_program_finds_its_own_file(self):
+        import fnmatch
+        import re
+        folder = ["7z2606-x64.exe", "SetupA.exe", "SetupB.exe", "node.exe"]
+        ps = core.build_install_apps_ps1(opts(), self.apps())
+        blocks = re.findall(r"-Patterns @\(([^)]*)\)", ps)
+        self.assertEqual(len(blocks), 2)
+        for idx, pattern_text in enumerate(blocks):
+            patterns = [x.strip().strip("'") for x in pattern_text.split(",")]
+            matches = [f for f in folder if any(fnmatch.fnmatch(f.lower(), p.lower()) for p in patterns)]
+            self.assertEqual(matches, [self.apps()[idx]["target"]], pattern_text)
+        self.assertNotIn("-Patterns @('*.exe')", ps)
+
+    def test_pattern_falls_back_to_wildcard_only_without_target(self):
+        self.assertEqual(core.installer_patterns({"name": "x"}), ["*.exe"])
+        self.assertEqual(core.installer_patterns({"target": "a.exe", "pattern": "a*.exe"}),
+                         ["a.exe", "a*.exe"])
+
+    def test_same_name_files_do_not_cross(self):
+        """두 프로그램의 파일 이름이 서로 달라도 섞이지 않는지 (정확한 이름 우선)"""
+        apps = self.apps()
+        apps[1]["pattern"] = "Setup*.exe"
+        patterns = core.installer_patterns(apps[1])
+        self.assertEqual(patterns[0], "SetupB.exe")
+        self.assertEqual(patterns[1], "Setup*.exe")
+
+
+class TestInstallModes(unittest.TestCase):
+    """[4] 설치 파일 종류 판별과 자동/직접/복사 선택"""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_decide_mode(self):
+        self.assertEqual(core.decide_install_mode("msi"), "auto")
+        self.assertEqual(core.decide_install_mode("inno"), "auto")
+        self.assertEqual(core.decide_install_mode("nsis"), "auto")
+        self.assertEqual(core.decide_install_mode("unknown", ""), "manual")
+        self.assertEqual(core.decide_install_mode("unknown", "/S"), "auto")
+        self.assertEqual(core.decide_install_mode("unknown", "", True), "copy")
+
+    def test_detect_kind(self):
+        inno = self.tmp / "AppInnoSetup.exe"
+        inno.write_bytes(b"MZ" + b"\x00" * 500 + b"Inno Setup Setup Data (6.2.0)")
+        nsis = self.tmp / "AppNsis.exe"
+        nsis.write_bytes(b"MZ" + b"\x00" * 500 + b"NullsoftInst")
+        plain = self.tmp / "AppPlain.exe"
+        plain.write_bytes(b"MZ" + b"\x00" * 500)
+        msi = self.tmp / "App.msi"
+        msi.write_bytes(b"\xd0\xcf\x11\xe0" + b"\x00" * 100)
+        self.assertEqual(core.detect_installer_kind(inno), "inno")
+        self.assertEqual(core.detect_installer_kind(nsis), "nsis")
+        self.assertEqual(core.detect_installer_kind(plain), "unknown")
+        self.assertEqual(core.detect_installer_kind(msi), "msi")
+        self.assertEqual(core.detect_installer_kind(self.tmp / "rufus-4.6.exe"), "portable")
+        self.assertEqual(core.installer_kind_label("inno"), "Inno Setup")
+
+    def test_extra_files_default_mode(self):
+        extra = self.tmp / "추가설치"
+        extra.mkdir()
+        (extra / "MyOwnSetup.exe").write_bytes(b"MZ" + b"\x00" * 100)
+        (extra / "7z2606-x64.exe").write_bytes(b"MZ" + b"\x00" * 100)
+        items = {f["target"]: f for f in core.scan_extra_files(extra)}
+        self.assertEqual(items["MyOwnSetup.exe"]["installer"], "unknown")
+        self.assertEqual(items["MyOwnSetup.exe"]["mode"], "manual")   # 알 수 없음 → 직접 설치
+        self.assertEqual(items["7z2606-x64.exe"]["mode"], "auto")     # 무인 옵션을 아는 파일
+
+    def test_manual_mode_generates_copy_block(self):
+        apps = [{"id": "file:mysetup.exe", "name": "내 프로그램", "target": "MySetup.exe",
+                 "path": r"C:\\x\\MySetup.exe", "args": "", "fallbacks": [], "timeout": 10,
+                 "installer": "unknown", "mode": "manual", "size": 1000}]
+        ps = core.build_install_apps_ps1(opts(), apps)
+        self.assertIn("Copy-InstallerForManual -Name '내 프로그램'", ps)
+        self.assertIn("Get-ManualInstallDir", ps)
+        self.assertNotIn("Invoke-AppInstall -Name '내 프로그램'", ps)
+        self.assertIn("- 내 프로그램  → 직접 설치", ps)
+
+    def test_no_runonce_reopen_of_installer(self):
+        apps = [{"id": "a", "name": "A", "target": "a.exe", "path": r"C:\\x\\a.exe",
+                 "args": "/S", "fallbacks": [], "timeout": 10, "verify": []}]
+        ps = core.build_install_apps_ps1(opts(), apps)
+        self.assertNotIn("Register-InteractiveRetry", ps)
+        self.assertNotIn("ZZSetup_", ps)          # RunOnce 재시도 예약 이름
+        self.assertNotIn("다시 열기 예약", ps)
+        self.assertIn("Show-ManualInstallFolder -AutoReboot $AutoReboot", ps)
+
+    def test_timeout_minutes(self):
+        self.assertEqual(core.install_timeout(5 * 1024 ** 2), 10)
+        self.assertEqual(core.install_timeout(300 * 1024 ** 2), 20)
+        self.assertEqual(core.install_timeout(0, long=True), 20)
+        apps = [{"id": "big", "name": "큰 프로그램", "target": "big.exe", "path": r"C:\\x\\big.exe",
+                 "args": "/S", "fallbacks": [], "timeout": core.install_timeout(300 * 1024 ** 2),
+                 "verify": []}]
+        ps = core.build_install_apps_ps1(opts(), apps)
+        self.assertIn("-TimeoutMinutes 20", ps)
+
+    def test_apps_for_build_applies_mode_and_args(self):
+        programs = [{"id": "a", "name": "A", "found": True, "path": r"C:\\x\\a.exe",
+                     "kind": "extra", "args": "/S", "installer": "inno", "mode": "auto"},
+                    {"id": "b", "name": "B", "found": True, "path": r"C:\\x\\b.exe",
+                     "kind": "extra", "args": "", "installer": "unknown", "mode": "manual"}]
+        chosen = core.apps_for_build(["a", "b"], programs,
+                                    modes={"a": "manual", "b": "auto"},
+                                    args_map={"a": "/VERYSILENT"})
+        self.assertEqual([c["mode"] for c in chosen], ["manual", "auto"])
+        self.assertEqual(chosen[0]["args"], "/VERYSILENT")
+        self.assertEqual(chosen[1]["args"], "")
+        man = core.build_manifest(chosen)
+        self.assertEqual([a["mode"] for a in man["apps"]], ["manual", "auto"])
+
+
+class TestNetworkSettings(unittest.TestCase):
+    """[2] 수동 IP 설정·점검·network.ini"""
+
+    def good(self, **kw):
+        data = {"manual_ip": True, "ip_address": "192.168.0.10", "subnet_mask": "255.255.255.0",
+                "gateway": "192.168.0.1", "dns_primary": "168.126.63.1", "dns_secondary": ""}
+        data.update(kw)
+        o = core.default_options()
+        o.update(data)
+        return o
+
+    def test_default_off(self):
+        self.assertFalse(core.default_options()["manual_ip"])
+        self.assertEqual(core.validate_network(core.default_options()), [])
+
+    def test_valid(self):
+        self.assertEqual(core.validate_network(self.good()), [])
+        self.assertEqual(core.validate_network(self.good(dns_secondary="8.8.8.8")), [])
+
+    def test_bad_ip(self):
+        problems = core.validate_network(self.good(ip_address="192.168.0.999"))
+        self.assertTrue(any("IP 주소 형식" in p for p in problems), problems)
+
+    def test_missing_fields(self):
+        problems = core.validate_network(self.good(ip_address="", gateway=""))
+        self.assertTrue(any("IP 주소를 입력" in p for p in problems))
+        self.assertTrue(any("게이트웨이를 입력" in p for p in problems))
+
+    def test_bad_mask(self):
+        problems = core.validate_network(self.good(subnet_mask="255.0.255.0"))
+        self.assertTrue(any("서브넷 마스크 형식" in p for p in problems), problems)
+
+    def test_gateway_other_subnet(self):
+        problems = core.validate_network(self.good(gateway="10.0.0.1"))
+        self.assertTrue(any("게이트웨이" in p and "대역" in p for p in problems), problems)
+
+    def test_gateway_differs_from_ip_network(self):
+        problems = core.validate_network(self.good(ip_address="192.168.1.10"))
+        self.assertTrue(any("게이트웨이" in p and "대역" in p for p in problems), problems)
+
+    def test_cannot_use_network_address(self):
+        problems = core.validate_network(self.good(ip_address="192.168.0.0"))
+        self.assertTrue(any("쓸 수 없는 주소" in p for p in problems), problems)
+
+    def test_bad_dns(self):
+        problems = core.validate_network(self.good(dns_primary="168.126.63.999"))
+        self.assertTrue(any("기본 DNS" in p for p in problems), problems)
+
+    def test_prefix_length(self):
+        self.assertEqual(core.network_prefix_length("255.255.255.0"), 24)
+        self.assertEqual(core.network_prefix_length("255.255.0.0"), 16)
+        self.assertEqual(core.network_prefix_length("255.255.255.192"), 26)
+
+    def test_network_ini_text(self):
+        text = core.build_network_ini(self.good(dns_secondary="168.126.63.2"))
+        self.assertIn("ENABLED=1", text)
+        self.assertIn("IP=192.168.0.10", text)
+        self.assertIn("MASK=255.255.255.0", text)
+        self.assertIn("GATEWAY=192.168.0.1", text)
+        self.assertIn("DNS1=168.126.63.1", text)
+        self.assertIn("DNS2=168.126.63.2", text)
+        off = core.build_network_ini(core.default_options())
+        self.assertIn("ENABLED=0", off)
+        self.assertIn("IP=\n", off)
+
+    def test_sample_file(self):
+        sample = PKG / core.NETWORK_INI_SAMPLE_NAME
+        self.assertTrue(sample.is_file(), sample)
+        text = sample.read_text(encoding="utf-8-sig")
+        for word in ("ENABLED=1", "IP=", "MASK=", "GATEWAY=", "DNS1=", "USB"):
+            self.assertIn(word, text)
+        self.assertIn("network.ini", core.NETWORK_INI_SAMPLE)
+
+    def test_stage_puts_network_files(self):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            result = core.prepare_stage(self.good(), [], [], stage_dir=tmp / "stage")
+            ini = Path(result["files"]["network_ini"])
+            self.assertEqual(ini.parent.name, "Setup")
+            self.assertIn("ENABLED=1", ini.read_text(encoding="utf-8"))
+            script = tmp / "stage" / "Setup" / "set_network.ps1"
+            self.assertTrue(script.is_file())
+            self.assertTrue(script.read_bytes().startswith(b"\xef\xbb\xbf"))
+            self.assertTrue((tmp / "stage" / core.NETWORK_INI_SAMPLE_NAME).is_file())
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_set_network_script_contents(self):
+        text = (PKG / "setup" / "set_network.ps1").read_text(encoding="utf-8-sig")
+        # 유선만 대상 · 어댑터 이름을 '이더넷'으로 고정하지 않음 · 실패하면 DHCP 로
+        self.assertIn("Get-NetAdapter", text)
+        self.assertIn("802.3", text)
+        self.assertNotIn("'이더넷'", text)
+        self.assertIn("Reset-ToDhcp", text)
+        self.assertIn("Set-NetIPInterface", text)
+        self.assertIn("Remove-NetRoute", text)
+        self.assertIn("Remove-NetIPAddress", text)
+        self.assertIn("network.ini", text)
+        self.assertIn("네트워크 다시 설정.lnk", text)
+        self.assertIn("C:\\SetupLogs", text)
+        self.assertIn("Test-Connection", text)
+        self.assertIn("Resolve-DnsName", text)
 
 
 if __name__ == "__main__":

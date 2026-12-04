@@ -142,29 +142,154 @@ function Get-InstallerKind {
 # 설치 실행
 # ---------------------------------------------------------------------------
 
-function Register-InteractiveRetry {
+function Get-ManualInstallDir {
+    # 바탕 화면의 "직접 설치" 폴더 (없으면 만든다)
+    $candidates = @()
+    try { $userDesktop = [System.Environment]::GetFolderPath('Desktop') } catch { $userDesktop = '' }
+    if (-not [string]::IsNullOrWhiteSpace($userDesktop)) { $candidates += (Join-Path $userDesktop '직접 설치') }
+    $candidates += 'C:\Users\Public\Desktop\직접 설치'
+    foreach ($dir in $candidates) {
+        try {
+            if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force -ErrorAction Stop | Out-Null }
+            if (Test-Path -LiteralPath $dir) { return $dir }
+        }
+        catch { }
+    }
+    $fallback = 'C:\Setup\직접 설치'
+    if (-not (Test-Path -LiteralPath $fallback)) { New-Item -ItemType Directory -Path $fallback -Force -ErrorAction SilentlyContinue | Out-Null }
+    return $fallback
+}
+
+function Copy-InstallerForManual {
+    # 바탕 화면 "직접 설치" 폴더로 설치 파일만 복사한다 (사용자가 직접 실행)
     param(
         [string]$Name,
-        [string]$FilePath,
-        [string]$Arguments = ''
+        [string]$FilePath
     )
-    if ([string]::IsNullOrWhiteSpace($FilePath)) { return $false }
+
+    $result = [pscustomobject]@{
+        Name    = $Name
+        Status  = 'Manual'
+        Detail  = ''
+        Seconds = $null
+    }
+
+    Write-InstallLog ''
+    Write-InstallLog ('▶ ' + $Name + ' (직접 설치)') 'Cyan'
+
+    if ([string]::IsNullOrWhiteSpace($FilePath) -or -not (Test-Path -LiteralPath $FilePath)) {
+        Write-InstallLog ('  설치 파일을 찾지 못했습니다: ' + $FilePath) 'Yellow'
+        $result.Status = 'Failed'
+        $result.Detail = '설치 파일 없음'
+        return $result
+    }
+
     try {
-        $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
-        if (-not (Test-Path -LiteralPath $key)) { New-Item -Path $key -Force -ErrorAction Stop | Out-Null }
-        $safe = ($Name -replace '[^0-9A-Za-z가-힣]', '_')
-        if ($safe.Length -gt 60) { $safe = $safe.Substring(0, 60) }
-        $valueName = 'ZZSetup_' + $safe
-        $command = '"' + $FilePath + '"'
-        if (-not [string]::IsNullOrWhiteSpace($Arguments)) { $command = $command + ' ' + $Arguments }
-        New-ItemProperty -Path $key -Name $valueName -Value $command -PropertyType String -Force -ErrorAction Stop | Out-Null
-        Write-InstallLog ('  다음 로그온 때 설치 창을 다시 엽니다: ' + $command) 'Yellow'
+        $dir = Get-ManualInstallDir
+        $item = Get-Item -LiteralPath $FilePath -ErrorAction Stop
+        $dest = Join-Path $dir $item.Name
+        if ($item.PSIsContainer) {
+            Copy-Item -LiteralPath $item.FullName -Destination $dest -Recurse -Force -ErrorAction Stop
+        }
+        else {
+            Copy-Item -LiteralPath $item.FullName -Destination $dest -Force -ErrorAction Stop
+        }
+        Write-InstallLog ('  복사: ' + $item.Name + ' → ' + $dir) 'Green'
+        $result.Detail = '직접 설치 폴더'
+    }
+    catch {
+        Write-InstallLog ('  복사하지 못했습니다: ' + $_.Exception.Message) 'Yellow'
+        $result.Status = 'Failed'
+        $result.Detail = '복사 실패'
+    }
+    return $result
+}
+
+function Move-FailedInstallerToManual {
+    # 자동 설치가 끝나지 않은 파일을 "직접 설치" 폴더로 옮긴다 (사용자가 마저 설치)
+    param([string]$Name, [string]$FilePath)
+    if ([string]::IsNullOrWhiteSpace($FilePath) -or -not (Test-Path -LiteralPath $FilePath)) { return $false }
+    try {
+        $dir = Get-ManualInstallDir
+        $item = Get-Item -LiteralPath $FilePath -ErrorAction Stop
+        $dest = Join-Path $dir $item.Name
+        if (Test-Path -LiteralPath $dest) {
+            $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+            $dest = Join-Path $dir ($item.BaseName + '_' + $stamp + $item.Extension)
+        }
+        try { Move-Item -LiteralPath $item.FullName -Destination $dest -Force -ErrorAction Stop }
+        catch { Copy-Item -LiteralPath $item.FullName -Destination $dest -Force -ErrorAction Stop }
+        Write-InstallLog ('  → "직접 설치" 폴더로 옮겼습니다: ' + $dest) 'Cyan'
         return $true
     }
     catch {
-        Write-InstallLog ('  다시 열기 예약을 만들지 못했습니다: ' + $_.Exception.Message) 'Yellow'
+        Write-InstallLog ('  "직접 설치" 폴더로 옮기지 못했습니다: ' + $_.Exception.Message) 'Yellow'
         return $false
     }
+}
+
+function Show-ManualInstallFolder {
+    # "직접 설치" 폴더에 파일이 있으면 탐색기로 연다.
+    # 자동 재부팅을 켠 경우에는 재부팅 뒤 첫 로그온 때 한 번만 연다.
+    param([bool]$AutoReboot = $false)
+    try {
+        $dir = Get-ManualInstallDir
+        $files = @(Get-ChildItem -LiteralPath $dir -File -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.Extension -ieq '.exe' -or $_.Extension -ieq '.msi' })
+        if ($files.Count -eq 0) { return }
+        Write-InstallLog ('직접 설치할 파일 ' + $files.Count + '개 — ' + $dir) 'Cyan'
+        foreach ($f in $files) { Write-InstallLog ('    - ' + $f.Name) }
+
+        if ($AutoReboot) {
+            $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
+            try {
+                if (-not (Test-Path -LiteralPath $key)) { New-Item -Path $key -Force -ErrorAction Stop | Out-Null }
+                $command = 'explorer.exe "' + $dir + '"'
+                New-ItemProperty -Path $key -Name 'ZZManualInstall' -Value $command -PropertyType String -Force -ErrorAction Stop | Out-Null
+                Write-InstallLog '  재부팅 뒤 첫 로그온 때 이 폴더를 한 번 엽니다.' 'Cyan'
+            }
+            catch {
+                Write-InstallLog ('  폴더를 자동으로 열도록 예약하지 못했습니다: ' + $_.Exception.Message) 'Yellow'
+            }
+        }
+        else {
+            try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $dir + '"') -ErrorAction SilentlyContinue } catch { }
+            Write-InstallLog '  탐색기로 이 폴더를 열었습니다.' 'Cyan'
+        }
+    }
+    catch { }
+}
+
+function Get-KnownSilentArguments {
+    # 파일 이름만 보고 무인 옵션을 아는 프로그램 (추가설치 폴더·USB 파일에 쓴다)
+    param([string]$Path)
+    $name = ''
+    try { $name = [System.IO.Path]::GetFileName($Path) } catch { $name = [string]$Path }
+    $low = $name.ToLowerInvariant()
+    $table = @(
+        @('7z', '/S'),
+        @('npp.', '/S'),
+        @('notepad', '/S'),
+        @('vlc', '/S'),
+        @('potplayer', '/S'),
+        @('everything', '/S'),
+        @('localsend', '/S'),
+        @('handbrake', '/S'),
+        @('qbittorrent', '/S'),
+        @('bleachbit', '/S'),
+        @('sharex', '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'),
+        @('powertoys', '/quiet /norestart'),
+        @('imageglass', '/qn /norestart'),
+        @('keepassxc', '/qn /norestart'),
+        @('onlyoffice', '/VERYSILENT /NORESTART'),
+        @('desktopeditors', '/VERYSILENT /NORESTART'),
+        @('googlechromestandaloneenterprise', '/silent /install'),
+        @('chrome', '/silent /install')
+    )
+    foreach ($row in $table) {
+        if ($low.Contains($row[0])) { return $row[1] }
+    }
+    return ''
 }
 
 function Invoke-AppInstall {
@@ -175,21 +300,23 @@ function Invoke-AppInstall {
         [string]$VerifyDisplayName = '',
         [string]$Arguments = '',
         [string[]]$FallbackArguments = @(),
-        [int]$TimeoutMinutes = 20,
-        [string]$WorkDir = '',
+        [int]$TimeoutMinutes = 10,
+        [string]$WorkingDirectory = '',
         [switch]$SkipIfPresent,
         [switch]$AllowGenericAttempts,
-        [switch]$NoInteractiveRetry
+        [switch]$SkipManualCopy
     )
 
     $result = [pscustomobject]@{
-        Name   = $Name
-        Status = 'Failed'
-        Detail = ''
+        Name    = $Name
+        Status  = 'Failed'
+        Detail  = ''
+        Seconds = $null
     }
 
     Write-InstallLog ''
     Write-InstallLog ('▶ ' + $Name) 'Cyan'
+    $totalWatch = [System.Diagnostics.Stopwatch]::StartNew()
 
     if ($SkipIfPresent) {
         if (Test-InstallMarker -Paths $VerifyPaths -DisplayNamePattern $VerifyDisplayName) {
@@ -222,10 +349,8 @@ function Invoke-AppInstall {
     # 시도할 명령 목록 만들기
     $attempts = New-Object System.Collections.ArrayList
     $exePath = $FilePath
-    $isMsi = $false
 
     if ($kind -eq 'msi') {
-        $isMsi = $true
         $exePath = Join-Path $env:SystemRoot 'System32\msiexec.exe'
         [void]$attempts.Add(('/i "' + $FilePath + '" /qn /norestart'))
         [void]$attempts.Add(('/i "' + $FilePath + '" /qb /norestart'))
@@ -254,10 +379,13 @@ function Invoke-AppInstall {
     }
 
     $okCodes = @(0, 3010, 1641, 2359302, 1707)
-    $workDir = Split-Path -Parent $FilePath
-    if (-not [string]::IsNullOrWhiteSpace($WorkDir) -and (Test-Path -LiteralPath $WorkDir)) { $workDir = $WorkDir }
+    $runDir = Split-Path -Parent $FilePath
+    if (-not [string]::IsNullOrWhiteSpace($WorkingDirectory) -and (Test-Path -LiteralPath $WorkingDirectory)) {
+        $runDir = $WorkingDirectory
+    }
     $lastCode = ''
     $succeeded = $false
+    $timedOut = $false
 
     foreach ($argString in $attempts) {
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -267,14 +395,18 @@ function Invoke-AppInstall {
 
         try {
             if ([string]::IsNullOrWhiteSpace($argString)) {
-                $proc = Start-Process -FilePath $exePath -WorkingDirectory $workDir -PassThru -ErrorAction Stop
+                $proc = Start-Process -FilePath $exePath -WorkingDirectory $runDir -PassThru -ErrorAction Stop
             }
             else {
-                $proc = Start-Process -FilePath $exePath -ArgumentList $argString -WorkingDirectory $workDir -PassThru -ErrorAction Stop
+                $proc = Start-Process -FilePath $exePath -ArgumentList $argString -WorkingDirectory $runDir -PassThru -ErrorAction Stop
             }
+            # 종료 코드를 읽으려면 프로세스 핸들을 붙잡고 있어야 한다 (없으면 $proc.ExitCode 가 비어 나온다)
+            if ($proc) { $null = $proc.Handle }
 
             if (-not $proc.WaitForExit($TimeoutMinutes * 60 * 1000)) {
                 $timedOut = $true
+                # 자식 프로세스까지 함께 끝낸다 (설치 프로그램이 띄운 msiexec 등이 남지 않게)
+                try { taskkill.exe /PID $proc.Id /T /F | Out-Null } catch { }
                 try { $proc.Kill() } catch { }
                 $code = 'timeout'
             }
@@ -305,24 +437,26 @@ function Invoke-AppInstall {
         if ($codeOk -and $markerOk) { $succeeded = $true; break }
 
         if ($timedOut) {
-            Write-InstallLog '  제한 시간 안에 끝나지 않았습니다. (사용자 확인이 필요한 설치일 수 있습니다)' 'Yellow'
+            Write-InstallLog ('  ' + $TimeoutMinutes + '분 안에 끝나지 않아 중단했습니다. 다른 옵션으로 다시 시도하지 않습니다.') 'Yellow'
+            break
         }
     }
 
+    $totalWatch.Stop()
+    $result.Seconds = [int]$totalWatch.Elapsed.TotalSeconds
+
     if ($succeeded) {
-        Write-InstallLog ('  ✔ ' + $Name + ' 완료') 'Green'
+        Write-InstallLog ('  ✔ ' + $Name + ' 완료 (' + $result.Seconds + '초)') 'Green'
         $result.Status = 'Installed'
         $result.Detail = '종료 코드 ' + $lastCode
         return $result
     }
 
-    Write-InstallLog ('  ✖ ' + $Name + ' 자동 설치를 끝내지 못했습니다. (마지막 종료 코드 ' + $lastCode + ')') 'Yellow'
+    Write-InstallLog ('  ✖ ' + $Name + ' 자동 설치를 끝내지 못했습니다. (마지막 종료 코드 ' + $lastCode + ' / ' + $result.Seconds + '초)') 'Yellow'
     $result.Detail = '종료 코드 ' + $lastCode
 
-    if (-not $NoInteractiveRetry) {
-        $retryArgs = ''
-        if ($isMsi) { $retryArgs = '/i "' + $FilePath + '"' }
-        [void](Register-InteractiveRetry -Name $Name -FilePath $exePath -Arguments $retryArgs)
+    if (-not $SkipManualCopy) {
+        [void](Move-FailedInstallerToManual -Name $Name -FilePath $FilePath)
     }
 
     return $result
@@ -400,13 +534,14 @@ function Get-ExtraInstallRecordPath {
 function Invoke-ExtraApps {
     param(
         [string]$ExtraDir = 'C:\Setup\Apps\Extra',
-        [int]$TimeoutMinutes = 30
+        [int]$TimeoutMinutes = 10
     )
 
     $summary = [pscustomobject]@{
         Total     = 0
         Installed = 0
         Skipped   = 0
+        Manual    = New-Object System.Collections.ArrayList
         Failed    = New-Object System.Collections.ArrayList
     }
 
@@ -436,7 +571,21 @@ function Invoke-ExtraApps {
             continue
         }
 
-        $r = Invoke-AppInstall -Name ('추가: ' + $f.BaseName) -FilePath $f.FullName -AllowGenericAttempts -TimeoutMinutes $TimeoutMinutes
+        $kind = Get-InstallerKind -Path $f.FullName
+        $knownArgs = Get-KnownSilentArguments -Path $f.FullName
+        $minutes = 10
+        if ($f.Length -ge 157286400) { $minutes = 20 }
+        if ($minutes -lt $TimeoutMinutes) { $minutes = $TimeoutMinutes }
+
+        if ($kind -eq 'msi' -or $kind -eq 'inno' -or $kind -eq 'nsis' -or -not [string]::IsNullOrWhiteSpace($knownArgs)) {
+            # 종류를 알거나 무인 옵션을 아는 파일만 자동 설치한다
+            $r = Invoke-AppInstall -Name ('추가: ' + $f.BaseName) -FilePath $f.FullName -Arguments $knownArgs -TimeoutMinutes $minutes
+        }
+        else {
+            # 알 수 없는 방식 — 옵션을 바꿔 가며 시험하지 않고 "직접 설치" 폴더로 복사한다
+            Write-InstallLog ('  종류를 알 수 없어 직접 설치로 둡니다: ' + $f.Name) 'Yellow'
+            $r = Copy-InstallerForManual -Name ('추가: ' + $f.BaseName) -FilePath $f.FullName
+        }
 
         switch ($r.Status) {
             'Installed' {
@@ -444,12 +593,16 @@ function Invoke-ExtraApps {
                 try { Add-Content -LiteralPath $recordPath -Value $recordKey -Encoding UTF8 -ErrorAction SilentlyContinue } catch { }
             }
             'Skipped' { $summary.Skipped = $summary.Skipped + 1 }
+            'Manual' {
+                [void]$summary.Manual.Add($f.Name)
+                try { Add-Content -LiteralPath $recordPath -Value $recordKey -Encoding UTF8 -ErrorAction SilentlyContinue } catch { }
+            }
             default { [void]$summary.Failed.Add($f.Name) }
         }
     }
 
     Write-InstallLog ''
-    Write-InstallLog ('  추가 프로그램: 전체 ' + $summary.Total + '개 / 설치 ' + $summary.Installed + '개 / 실패 ' + $summary.Failed.Count + '개')
+    Write-InstallLog ('  추가 프로그램: 전체 ' + $summary.Total + '개 / 설치 ' + $summary.Installed + '개 / 직접 설치 ' + $summary.Manual.Count + '개 / 실패 ' + $summary.Failed.Count + '개')
     return $summary
 }
 
@@ -556,24 +709,54 @@ function Find-Winget {
     return $null
 }
 
+function Register-WingetPackage {
+    # 첫 로그온 직후에는 winget(Microsoft Store 설치 도우미)이 아직 없을 수 있다.
+    # App Installer 패키지 등록을 요청하고, winget 이 생길 때까지 최대 5분 기다린다.
+    param([int]$WaitSeconds = 300)
+
+    $found = Find-Winget
+    if ($found) { return $found }
+
+    $deadline = (Get-Date).AddSeconds($WaitSeconds)
+    $requested = $false
+    while ((Get-Date) -lt $deadline) {
+        if (-not $requested) {
+            $requested = $true
+            try {
+                Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe -ErrorAction Stop
+                Write-InstallLog '  Microsoft Store 설치 도우미(App Installer)에 등록을 요청했습니다.' 'Cyan'
+            }
+            catch {
+                Write-InstallLog ('  App Installer 등록 요청을 하지 못했습니다: ' + $_.Exception.Message) 'DarkYellow'
+            }
+        }
+        Start-Sleep -Seconds 10
+        $found = Find-Winget
+        if ($found) { return $found }
+    }
+    return $null
+}
+
 function Invoke-WingetInstall {
     param(
         [Parameter(Mandatory = $true)][string]$Name,
         [Parameter(Mandatory = $true)][string]$Id,
         [string]$Source = 'msstore',
-        [int]$TimeoutMinutes = 30
+        [int]$TimeoutMinutes = 10
     )
 
     $result = [pscustomobject]@{
-        Name   = $Name
-        Status = 'Failed'
-        Detail = ''
+        Name    = $Name
+        Status  = 'Failed'
+        Detail  = ''
+        Seconds = $null
     }
 
     Write-InstallLog ''
     Write-InstallLog ('▶ ' + $Name + ' (Store/winget: ' + $Id + ')') 'Cyan'
+    $totalWatch = [System.Diagnostics.Stopwatch]::StartNew()
 
-    $winget = Find-Winget
+    $winget = Register-WingetPackage
     if (-not $winget) {
         Write-InstallLog '  winget(Microsoft Store 설치 도우미)을 찾지 못했습니다.' 'Yellow'
         Write-InstallLog '  인터넷이 되는 PC 라면 Microsoft Store 에서 직접 설치해 주세요: ' 'Yellow'
@@ -589,13 +772,18 @@ function Invoke-WingetInstall {
     )
 
     $lastCode = ''
+    $timedOut = $false
     foreach ($wingetArgs in $attempts) {
         Write-InstallLog ('  실행: winget ' + ($wingetArgs -join ' '))
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         $code = 'error'
+        $timedOut = $false
         try {
             $proc = Start-Process -FilePath $winget -ArgumentList $wingetArgs -PassThru -NoNewWindow -ErrorAction Stop
+            if ($proc) { $null = $proc.Handle }
             if (-not $proc.WaitForExit($TimeoutMinutes * 60 * 1000)) {
+                $timedOut = $true
+                try { taskkill.exe /PID $proc.Id /T /F | Out-Null } catch { }
                 try { $proc.Kill() } catch { }
                 $code = 'timeout'
             }
@@ -609,15 +797,23 @@ function Invoke-WingetInstall {
         Write-InstallLog ('  종료 코드: ' + $code + ' / ' + [int]$sw.Elapsed.TotalSeconds + '초')
         $lastCode = $code
         if ($code -is [int] -and ($okCodes -contains $code)) {
-            Write-InstallLog ('  ✔ ' + $Name + ' 설치 완료') 'Green'
+            $totalWatch.Stop()
+            $result.Seconds = [int]$totalWatch.Elapsed.TotalSeconds
+            Write-InstallLog ('  ✔ ' + $Name + ' 설치 완료 (' + $result.Seconds + '초)') 'Green'
             $result.Status = 'Installed'
             $result.Detail = 'winget'
             return $result
         }
+        if ($timedOut) {
+            Write-InstallLog '  제한 시간을 넘어 중단했습니다. 다른 옵션으로 다시 시도하지 않습니다.' 'Yellow'
+            break
+        }
         Start-Sleep -Seconds 15
     }
 
-    Write-InstallLog ('  ✖ ' + $Name + ' 자동 설치 실패 (마지막 종료 코드 ' + $lastCode + ')') 'Yellow'
+    $totalWatch.Stop()
+    $result.Seconds = [int]$totalWatch.Elapsed.TotalSeconds
+    Write-InstallLog ('  ✖ ' + $Name + ' 자동 설치 실패 (마지막 종료 코드 ' + $lastCode + ' / ' + $result.Seconds + '초)') 'Yellow'
     Write-InstallLog ('    인터넷 연결을 확인하거나 Microsoft Store 에서 직접 설치해 주세요.') 'Yellow'
     $result.Detail = 'winget ' + $lastCode
     return $result

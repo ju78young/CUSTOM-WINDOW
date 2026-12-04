@@ -14,9 +14,11 @@
     - .msi : msiexec /i "<파일>" /qn /norestart
     - .exe : Inno Setup  -> /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
              NSIS        -> /S
-             그 밖      -> /silent -> /quiet -> /S 순서로 시도
-    - 자동 설치가 끝나지 않으면 다음 로그온 때 설치 창을 다시 열어
-      사용자가 마저 클릭할 수 있게 합니다.
+             이름으로 무인 옵션을 아는 프로그램 -> 그 옵션
+    - 그 밖(방식을 알 수 없는 파일)은 옵션을 바꿔 가며 시험하지 않고
+      바탕 화면의 "직접 설치" 폴더로 복사합니다. 사용자가 직접 실행하면 됩니다.
+    - 자동 설치가 실패한 파일도 같은 "직접 설치" 폴더로 옮깁니다.
+      (다음 로그온 때 설치 창을 자동으로 다시 여는 예약은 하지 않습니다.)
     - 결과는 C:\SetupLogs\install_apps.log 에 기록합니다.
 #>
 
@@ -43,9 +45,12 @@ catch {
 
 Write-Host ''
 if ($summary -ne $null) {
-    Write-Host ('  추가 프로그램: 전체 ' + $summary.Total + '개 / 설치 ' + $summary.Installed + '개 / 실패 ' + $summary.Failed.Count + '개') -ForegroundColor Green
+    Write-Host ('  추가 프로그램: 전체 ' + $summary.Total + '개 / 설치 ' + $summary.Installed + '개 / 직접 설치 ' + $summary.Manual.Count + '개 / 실패 ' + $summary.Failed.Count + '개') -ForegroundColor Green
+    if ($summary.Manual.Count -gt 0) {
+        Write-Host ('  직접 설치할 파일은 바탕 화면의 "직접 설치" 폴더에 있습니다: ' + (Get-ManualInstallDir)) -ForegroundColor Cyan
+    }
     if ($summary.Failed.Count -gt 0) {
-        Write-Host '  실패한 항목은 다음 로그온 때 설치 창이 다시 열립니다.' -ForegroundColor Yellow
+        Write-Host '  실패한 파일은 "직접 설치" 폴더로 옮겨 두었습니다.' -ForegroundColor Yellow
     }
 }
 Write-Host ('  로그: ' + (Get-InstallLogPath))

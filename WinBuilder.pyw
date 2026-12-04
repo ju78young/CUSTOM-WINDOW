@@ -108,8 +108,13 @@ class WinBuilderApp:
         self.bloat_items = [dict(b) for b in core.BLOAT_ITEMS]
         self.dl_items = [dict(d) for d in core.DOWNLOADS]
         self.prog_vars = {}
+        self.prog_modes = {}            # {프로그램 id: 'auto'/'manual'/'copy'}
+        self.prog_args = {}             # {프로그램 id: 무인 옵션}
+        self.prog_mode_vars = {}
+        self.prog_arg_vars = {}
         self.bloat_vars = {}
         self.dl_vars = {}
+        self.net_entries = []
 
         self.q = queue.Queue()
         self.building = False
@@ -149,6 +154,12 @@ class WinBuilderApp:
         self.v_out_dir = tk.StringVar(value=o["out_dir"])
         self.v_iso_name = tk.StringVar(value=o["iso_name"])
         self.v_work_dir = tk.StringVar(value=o["work_dir"])
+        self.v_manual_ip = tk.BooleanVar(value=bool(o.get("manual_ip")))
+        self.v_ip = tk.StringVar(value=o.get("ip_address", ""))
+        self.v_mask = tk.StringVar(value=o.get("subnet_mask") or core.DEFAULT_SUBNET_MASK)
+        self.v_gateway = tk.StringVar(value=o.get("gateway", ""))
+        self.v_dns1 = tk.StringVar(value=o.get("dns_primary", ""))
+        self.v_dns2 = tk.StringVar(value=o.get("dns_secondary", ""))
         self.v_preset = tk.StringVar()
         self.v_summary = tk.StringVar()
         self.v_progress = tk.StringVar(value="아직 시작하지 않았습니다")
@@ -159,7 +170,8 @@ class WinBuilderApp:
 
         for var in (self.v_iso, self.v_edition, self.v_account, self.v_computer, self.v_partition,
                     self.v_autologon, self.v_tpm, self.v_nro, self.v_reboot, self.v_extra_usb,
-                    self.v_out_dir, self.v_iso_name, self.v_work_dir):
+                    self.v_out_dir, self.v_iso_name, self.v_work_dir,
+                    self.v_manual_ip, self.v_ip, self.v_mask, self.v_gateway, self.v_dns1, self.v_dns2):
             var.trace_add("write", lambda *_a: self.on_option_changed())
 
     # ------------------------------------------------------------ 스타일
@@ -241,6 +253,7 @@ class WinBuilderApp:
 
         self._card_iso()
         self._card_windows()
+        self._card_network()
         self._card_programs()
         self._card_downloads()
         self._card_github()
@@ -274,7 +287,7 @@ class WinBuilderApp:
         left = tk.Frame(bar, bg=CARD)
         left.pack(side="left", padx=14, pady=10)
         tk.Label(left, text="🖥️ 윈도우 커스텀 빌더", bg=CARD, fg=HEAD, font=F_APP).pack(side="left")
-        tk.Label(left, text="v1", bg=CARD, fg="#8b96a2", font=(FONT_NAME, 12, "bold")).pack(
+        tk.Label(left, text="v" + core.VERSION, bg=CARD, fg="#8b96a2", font=(FONT_NAME, 12, "bold")).pack(
             side="left", padx=(6, 10), pady=(9, 0))
         tk.Label(left, text=core.CREDIT, bg=CARD, fg="#5b6b7c", font=(FONT_NAME, 10, "bold")).pack(
             side="left", padx=(0, 22), pady=(7, 0))
@@ -370,6 +383,55 @@ class WinBuilderApp:
         self.hint(body, 2, "‘직접 고르기’는 기존 데이터를 지우지 않도록 설치 화면에서 디스크를 직접 선택합니다. "
                           "‘디스크 0번 자동 포맷’은 그 디스크를 전부 지우고 UEFI 방식으로 설치합니다 — 처음 PC에만 쓰세요.")
 
+    # ------------------------------------------------------------ 카드: 네트워크
+    def _card_network(self):
+        body = self.card(self.left, "네트워크 설정", "유선 랜 · IPv4 · PC마다 다르면 USB의 network.ini")
+        top = tk.Frame(body, bg=CARD)
+        top.grid(row=0, column=0, columnspan=3, sticky="ew")
+        ttk.Checkbutton(top, text="수동 IP 사용 (유선 랜)", variable=self.v_manual_ip,
+                        command=self.on_manual_ip_toggle).pack(side="left")
+        tk.Label(top, text="끄면 자동 IP(DHCP) 그대로 둡니다", bg=CARD, fg=MUTED,
+                 font=F_SMALL).pack(side="left", padx=(10, 0))
+
+        grid = tk.Frame(body, bg=CARD)
+        grid.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        for i in range(3):
+            grid.grid_columnconfigure(i, weight=1, uniform="n")
+
+        self.net_entries = []
+        fields = [
+            ("IP 주소", self.v_ip, "192.168.0.10"),
+            ("서브넷 마스크", self.v_mask, "255.255.255.0"),
+            ("게이트웨이", self.v_gateway, "192.168.0.1"),
+            ("기본 DNS", self.v_dns1, "168.126.63.1"),
+            ("보조 DNS (선택)", self.v_dns2, "168.126.63.2"),
+        ]
+        for idx, (label, var, example) in enumerate(fields):
+            cell = tk.Frame(grid, bg=CARD)
+            cell.grid(row=idx // 3, column=idx % 3, sticky="ew", padx=(0, 10), pady=(0, 6))
+            tk.Label(cell, text=label, bg=CARD, fg=TEXT, font=F_BOLD, anchor="w").pack(fill="x")
+            entry = ttk.Entry(cell, textvariable=var, font=F_INPUT)
+            entry.pack(fill="x", pady=(2, 0))
+            self.net_entries.append(entry)
+            tk.Label(cell, text="예: " + example, bg=CARD, fg=MUTED, font=F_SMALL, anchor="w").pack(fill="x")
+
+        self.hint(body, 2, "형식이 틀리거나 IP와 게이트웨이가 다른 대역이면 ISO를 만들기 전에 알려 드립니다.\n"
+                          "USB 루트에 network.ini(첨부한 network.ini.sample 을 메모장으로 고침)를 두면 ISO에 넣은 값보다 "
+                          "먼저 적용됩니다 — PC마다 ISO를 다시 만들지 않아도 됩니다.\n"
+                          "첫 로그온에 프로그램 설치보다 먼저 적용하고, 실패하면 자동 IP(DHCP)로 되돌리며 설치를 멈추지 않습니다. "
+                          "결과: C:\\SetupLogs\\network.log · 바탕 화면 ‘네트워크 다시 설정’ 바로 가기")
+        self.on_manual_ip_toggle()
+
+    def on_manual_ip_toggle(self):
+        """수동 IP를 끄면 입력칸을 잠근다(값은 지우지 않음)."""
+        state = "normal" if self.v_manual_ip.get() else "disabled"
+        for entry in getattr(self, "net_entries", []):
+            try:
+                entry.configure(state=state)
+            except Exception:
+                pass
+        self.update_summary()
+
     # ------------------------------------------------------------ 카드: 프로그램
     def _card_programs(self):
         body = self.card(self.left, "추가할 프로그램", "체크한 것만 ISO 에 들어가 자동 설치됩니다")
@@ -389,7 +451,10 @@ class WinBuilderApp:
         ttk.Checkbutton(body, text="USB 로 구운 뒤에도 USB 루트 ExtraApps 폴더의 프로그램을 자동 설치",
                         variable=self.v_extra_usb).grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
         self.hint(body, 3, "파일이 없는 기본 프로그램은 회색으로 표시됩니다 — ISO·설치 파일을 이 창과 같은 폴더"
-                          "(또는 그 위 폴더)에 두면 자동으로 찾습니다.")
+                          "(또는 그 위 폴더)에 두면 자동으로 찾습니다.\n"
+                          "프로그램마다 [자동 설치 / 직접 설치 / 복사만] 을 고를 수 있습니다. 방식이 확실치 않은 파일은 "
+                          "‘직접 설치’가 기본이며, 바탕 화면의 ‘직접 설치’ 폴더로 복사만 됩니다(옵션을 바꿔 가며 시험 실행하지 않음).\n"
+                          "무인 옵션(예: /S)을 직접 넣을 수도 있고, 프리셋에 함께 저장됩니다.")
 
     def _card_downloads(self):
         body = self.card(self.left, "오픈소스·프리웨어 유틸 내려받기",
@@ -788,6 +853,7 @@ class WinBuilderApp:
             new_checked.add(item["id"]) if keep else None
             self.prog_vars[item["id"]] = tk.BooleanVar(value=keep)
             self.prog_vars[item["id"]].trace_add("write", lambda *_a: self.update_summary())
+        self._init_program_modes()
         self._render_programs(new_checked)
         self.sync_download_vars()
         if hasattr(self, "dl_body"):
@@ -795,9 +861,45 @@ class WinBuilderApp:
         self._render_github()
         self.update_summary()
 
+    def _init_program_modes(self):
+        """프로그램마다 설치 방식(자동 설치 / 직접 설치 / 복사만)과 무인 옵션을 준비한다."""
+        if not isinstance(getattr(self, "prog_modes", None), dict):
+            self.prog_modes = {}
+        if not isinstance(getattr(self, "prog_args", None), dict):
+            self.prog_args = {}
+        for item in self.programs:
+            pid = item["id"]
+            if pid not in self.prog_modes:
+                item = core.mark_program(item)
+                self.prog_modes[pid] = item.get("mode") or "auto"
+            if pid not in self.prog_args:
+                self.prog_args[pid] = item.get("args") or ""
+
+    def program_mode(self, pid):
+        return self.prog_modes.get(pid) or "auto"
+
+    def set_program_mode(self, pid):
+        """목록의 [자동 설치 / 직접 설치 / 복사만] 을 바꿨을 때"""
+        var = self.prog_mode_vars.get(pid)
+        if var is None:
+            return
+        label = var.get()
+        for code, text in core.INSTALL_MODE_LABELS.items():
+            if text == label:
+                self.prog_modes[pid] = code
+                break
+        self.update_summary()
+
+    def on_program_args_changed(self, pid):
+        var = self.prog_arg_vars.get(pid)
+        if var is not None:
+            self.prog_args[pid] = var.get()
+
     def _render_programs(self, checked):
         for child in list(self.prog_body.winfo_children()):
             child.destroy()
+        self.prog_mode_vars = {}
+        self.prog_arg_vars = {}
         row = 0
         shown = [p for p in self.programs if p.get("found")]
         missing = [p for p in self.programs if not p.get("found")]
@@ -805,21 +907,45 @@ class WinBuilderApp:
             col = idx % 2
             if idx % 2 == 0 and idx:
                 row += 1
+            pid = item["id"]
+            item = core.mark_program(item)
             box = tk.Frame(self.prog_body, bg=CARD)
-            box.grid(row=row, column=col, sticky="ew", padx=(0, 10), pady=(0, 4))
-            var = self.prog_vars.get(item["id"])
+            box.grid(row=row, column=col, sticky="ew", padx=(0, 10), pady=(0, 6))
+            var = self.prog_vars.get(pid)
             if var is None:
                 var = tk.BooleanVar(value=False)
-                self.prog_vars[item["id"]] = var
-            cb = ttk.Checkbutton(box, text=item["name"], variable=var)
-            cb.pack(anchor="w")
+                self.prog_vars[pid] = var
+
+            line = tk.Frame(box, bg=CARD)
+            line.pack(fill="x")
+            ttk.Checkbutton(line, text=item["name"], variable=var).pack(side="left")
+            mode_var = tk.StringVar(value=core.INSTALL_MODE_LABELS.get(self.program_mode(pid), "자동 설치"))
+            self.prog_mode_vars[pid] = mode_var
+            combo = ttk.Combobox(line, textvariable=mode_var, width=9, font=F_SMALL, state="readonly",
+                                 values=[core.INSTALL_MODE_LABELS[m] for m in core.INSTALL_MODES])
+            combo.pack(side="right")
+            combo.bind("<<ComboboxSelected>>", lambda _e, p=pid: self.set_program_mode(p))
+
+            kind_text = core.installer_kind_label(item.get("installer"))
             if item.get("kind") == "winget":
-                info = "%s · 인터넷에서 받아 설치" % item.get("desc", "")
+                info = "%s · %s · 인터넷에서 받아 설치" % (kind_text, item.get("desc", ""))
             elif item.get("kind") == "download":
-                info = "%s · 내려받기 필요 (%s)" % (item.get("desc", ""), core.human_size(item.get("size", 0)))
+                info = "%s · %s · 내려받기 필요 (%s)" % (kind_text, item.get("desc", ""),
+                                                         core.human_size(item.get("size", 0)))
             else:
-                info = "%s · %s" % (item.get("desc", ""), core.human_size(item.get("size", 0)))
-            tk.Label(box, text=info, bg=CARD, fg=MUTED, font=F_SMALL, anchor="w").pack(anchor="w", padx=(22, 0))
+                info = "%s · %s · %s" % (kind_text, item.get("desc", ""), core.human_size(item.get("size", 0)))
+            tk.Label(box, text=info, bg=CARD, fg=MUTED, font=F_SMALL, anchor="w", justify="left").pack(
+                anchor="w", padx=(22, 0))
+
+            argrow = tk.Frame(box, bg=CARD)
+            argrow.pack(fill="x", padx=(22, 0))
+            tk.Label(argrow, text="무인 옵션", bg=CARD, fg=MUTED, font=F_SMALL).pack(side="left")
+            arg_var = tk.StringVar(value=self.prog_args.get(pid, ""))
+            self.prog_arg_vars[pid] = arg_var
+            ttk.Entry(argrow, textvariable=arg_var, font=F_SMALL, width=16).pack(
+                side="left", fill="x", expand=True, padx=(6, 0))
+            arg_var.trace_add("write", lambda *_a, p=pid: self.on_program_args_changed(p))
+
         if shown:
             row += 1
         for item in missing:
@@ -1023,7 +1149,8 @@ class WinBuilderApp:
     def selected_apps(self):
         ids = [pid for pid, var in self.prog_vars.items() if var.get()]
         ordered = [p for p in self.programs if p["id"] in set(ids)]
-        return core.apps_for_build([p["id"] for p in ordered], self.programs)
+        return core.apps_for_build([p["id"] for p in ordered], self.programs,
+                                   self.prog_modes, self.prog_args)
 
     def selected_bloat(self):
         return [b for b in self.bloat_items if self.bloat_vars.get(b["id"]) and self.bloat_vars[b["id"]].get()]
@@ -1050,6 +1177,7 @@ class WinBuilderApp:
             "디스크: %s" % PARTITION_LABELS.get(self.v_partition.get(), ""),
             "추가 프로그램 %d개 · 정리 항목 %d개" % (len(apps), len(bloat)),
             "예상 ISO 크기: 약 %s" % core.human_size(total),
+            self.network_summary_line(),
         ]
         if need_dl:
             lines.append("내려받아야 할 유틸: %d개 (약 %s) — 만들 때 자동으로 받습니다"
@@ -1066,6 +1194,18 @@ class WinBuilderApp:
         self.v_summary.set("\n".join(lines))
         self.v_status.set("폴더: %s · ISO %d개 · 프로그램 %d개" % (HERE, len(self.isos), len(apps)))
 
+    def network_summary_line(self):
+        opts = self.opts
+        if not opts.get("manual_ip"):
+            return "네트워크: 자동 IP(DHCP)"
+        mask = opts.get("subnet_mask") or core.DEFAULT_SUBNET_MASK
+        problems = core.validate_network(opts)
+        text = "네트워크: 수동 IP %s (마스크 %s / 게이트웨이 %s)" % (
+            opts.get("ip_address") or "?", mask, opts.get("gateway") or "?")
+        if problems:
+            text += "\n  ※ 고칠 것: " + problems[0]
+        return text
+
     def on_option_changed(self):
         self.opts["edition"] = self.v_edition.get()
         self.opts["account"] = self.v_account.get()
@@ -1079,6 +1219,12 @@ class WinBuilderApp:
         self.opts["out_dir"] = self.v_out_dir.get()
         self.opts["iso_name"] = self.v_iso_name.get()
         self.opts["work_dir"] = self.v_work_dir.get()
+        self.opts["manual_ip"] = bool(self.v_manual_ip.get())
+        self.opts["ip_address"] = self.v_ip.get().strip()
+        self.opts["subnet_mask"] = self.v_mask.get().strip()
+        self.opts["gateway"] = self.v_gateway.get().strip()
+        self.opts["dns_primary"] = self.v_dns1.get().strip()
+        self.opts["dns_secondary"] = self.v_dns2.get().strip()
         self.update_summary()
 
     # ------------------------------------------------------------ 상태 배지
@@ -1131,11 +1277,25 @@ class WinBuilderApp:
         self.v_iso_name.set(o.get("iso_name", "Windows11_Custom.iso"))
         self.v_out_dir.set(o.get("out_dir", str(HERE)))
         self.v_work_dir.set(o.get("work_dir", "C:\\WinBuild"))
+        self.v_manual_ip.set(bool(o.get("manual_ip")))
+        self.v_ip.set(o.get("ip_address", ""))
+        self.v_mask.set(o.get("subnet_mask") or core.DEFAULT_SUBNET_MASK)
+        self.v_gateway.set(o.get("gateway", ""))
+        self.v_dns1.set(o.get("dns_primary", ""))
+        self.v_dns2.set(o.get("dns_secondary", ""))
+        self.on_manual_ip_toggle()
         if o.get("source_iso") and os.path.exists(o["source_iso"]):
             self.v_iso.set(o["source_iso"])
         wanted_prog = set(data.get("programs", []))
+        modes = data.get("program_modes") or {}
+        argmap = data.get("program_args") or {}
+        for pid in list(self.prog_modes.keys()):
+            self.prog_modes[pid] = modes.get(pid, self.prog_modes.get(pid, "auto"))
+        for pid in list(self.prog_args.keys()):
+            self.prog_args[pid] = argmap.get(pid, self.prog_args.get(pid, ""))
         for pid, var in self.prog_vars.items():
             var.set(pid in wanted_prog)
+        self._render_programs(set(wanted_prog))
         wanted_bloat = set(data.get("bloat", []))
         for bid, var in self.bloat_vars.items():
             var.set(bid in wanted_bloat)
@@ -1156,8 +1316,11 @@ class WinBuilderApp:
         programs = [pid for pid, var in self.prog_vars.items() if var.get()]
         bloat = [bid for bid, var in self.bloat_vars.items() if var.get()]
         downloads = [did for did, var in self.dl_vars.items() if var.get()]
+        modes = dict((pid, self.program_mode(pid)) for pid in programs)
+        argmap = dict((pid, self.prog_args.get(pid, "")) for pid in programs if self.prog_args.get(pid))
         self.on_option_changed()
-        core.save_preset(path, name, self.opts, programs, bloat, downloads)
+        core.save_preset(path, name, self.opts, programs, bloat, downloads,
+                         program_modes=modes, program_args=argmap)
         self.refresh_presets()
         self.v_preset.set(name)
         self.log("프리셋을 저장했습니다: %s" % path)
@@ -1207,9 +1370,21 @@ class WinBuilderApp:
             "iso_name": self.v_iso_name.get() or "Windows11_Custom.iso",
             "work_dir": self.v_work_dir.get() or "C:\\WinBuild",
             "install_adk": True,
+            "manual_ip": bool(self.v_manual_ip.get()),
+            "ip_address": self.v_ip.get().strip(),
+            "subnet_mask": self.v_mask.get().strip(),
+            "gateway": self.v_gateway.get().strip(),
+            "dns_primary": self.v_dns1.get().strip(),
+            "dns_secondary": self.v_dns2.get().strip(),
         })
         if not opts["iso_name"].lower().endswith(".iso"):
             opts["iso_name"] += ".iso"
+        net_problems = core.validate_network(opts)
+        if net_problems:
+            messagebox.showwarning(
+                "네트워크 설정",
+                "ISO를 만들기 전에 네트워크 설정을 고쳐 주세요.\n\n· " + "\n· ".join(net_problems))
+            return None
         return opts, apps, self.selected_bloat()
 
     def make_files_only(self):
@@ -1308,7 +1483,13 @@ class WinBuilderApp:
 
             try:
                 info = core.download_utility(item, progress=progress)
-                resolved.append(core.app_from_download(item, Path(info["path"])))
+                new_app = core.app_from_download(item, Path(info["path"]))
+                # 화면에서 고른 설치 방식·무인 옵션을 내려받은 파일에도 그대로 쓴다
+                if app.get("mode"):
+                    new_app["mode"] = app["mode"]
+                if app.get("args"):
+                    new_app["args"] = app["args"]
+                resolved.append(new_app)
                 self.q.put(("log", "  ✔ %s → %s (%s)" % (item["name"], info["filename"],
                                                           core.human_size(info["size"]))))
             except Exception as exc:
@@ -1495,7 +1676,8 @@ class WinBuilderApp:
         if data:
             o = data.get("options", {})
             for key in ("edition", "account", "computer_name", "partition", "auto_logon", "bypass_tpm",
-                        "bypass_nro", "auto_reboot", "extra_usb", "iso_name", "out_dir", "work_dir"):
+                        "bypass_nro", "auto_reboot", "extra_usb", "iso_name", "out_dir", "work_dir",
+                        "manual_ip", "ip_address", "subnet_mask", "gateway", "dns_primary", "dns_secondary"):
                 if key in o:
                     self.opts[key] = o[key]
             self.v_edition.set(self.opts["edition"])
@@ -1510,11 +1692,24 @@ class WinBuilderApp:
             self.v_iso_name.set(self.opts["iso_name"])
             self.v_out_dir.set(self.opts["out_dir"])
             self.v_work_dir.set(self.opts["work_dir"])
+            self.v_manual_ip.set(bool(self.opts.get("manual_ip")))
+            self.v_ip.set(self.opts.get("ip_address", ""))
+            self.v_mask.set(self.opts.get("subnet_mask") or core.DEFAULT_SUBNET_MASK)
+            self.v_gateway.set(self.opts.get("gateway", ""))
+            self.v_dns1.set(self.opts.get("dns_primary", ""))
+            self.v_dns2.set(self.opts.get("dns_secondary", ""))
+            self.on_manual_ip_toggle()
         # 다운로드·정리 목록 기본값 (프로그램 목록은 __init__ 뒤쪽에서 채워진다)
         self.sync_download_vars()
         self._render_downloads()
         self.update_dl_summary()
         self._render_bloat()
+        # 저장해 둔 프로그램별 설치 방식·무인 옵션 (프로그램 목록은 __init__ 뒤에 채워진다)
+        for pid, mode in (data.get("program_modes") or {}).items():
+            if mode in core.INSTALL_MODES:
+                self.prog_modes[pid] = mode
+        for pid, arg in (data.get("program_args") or {}).items():
+            self.prog_args[pid] = str(arg or "")
         self.v_preset.set(self.preset_files[0].stem if self.preset_files else "")
 
     def save_state(self):
@@ -1523,6 +1718,8 @@ class WinBuilderApp:
             payload = {
                 "options": self.opts,
                 "programs": [pid for pid, var in self.prog_vars.items() if var.get()],
+                "program_modes": dict((pid, self.program_mode(pid)) for pid in self.prog_vars),
+                "program_args": dict((pid, arg) for pid, arg in self.prog_args.items() if arg),
                 "bloat": [bid for bid, var in self.bloat_vars.items() if var.get()],
                 "downloads": [did for did, var in self.dl_vars.items() if var.get()],
             }

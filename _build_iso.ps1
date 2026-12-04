@@ -184,11 +184,27 @@ foreach ($need in @('autounattend.xml', 'SetupComplete.cmd', 'apps_manifest.json
     }
 }
 $setupStage = Join-Path $stageDir 'Setup'
-foreach ($need in @('install_apps.ps1', 'remove_bloat.ps1', 'app_lib.ps1', 'extra_apps.ps1', 'install_config.ini')) {
+foreach ($need in @('install_apps.ps1', 'remove_bloat.ps1', 'set_network.ps1', 'app_lib.ps1', 'extra_apps.ps1', 'install_config.ini', 'network.ini')) {
     $p = Join-Path $setupStage $need
     if (-not (Test-Path -LiteralPath $p)) { Stop-Build ('설치 스크립트가 없습니다: ' + $p) }
 }
 Write-Log '무인 설치 파일·스크립트 확인 완료' 'Green'
+
+$networkIni = Join-Path $setupStage 'network.ini'
+if (Test-Path -LiteralPath $networkIni) {
+    $networkText = Get-Content -LiteralPath $networkIni -Raw -Encoding UTF8
+    if ($networkText -match '(?m)^\s*ENABLED\s*=\s*1') {
+        $ipLine = ''
+        foreach ($line in @($networkText -split "`n")) {
+            if ($line -match '^\s*IP\s*=\s*(\S+)') { $ipLine = $Matches[1] }
+        }
+        Write-Log ('수동 IP: 켜짐 (' + $ipLine + ') — 첫 로그온에 유선 랜 주소를 바꿉니다.') 'Green'
+        Write-Log 'USB 루트에 network.ini 를 두면 그 값이 우선합니다.' 'Cyan'
+    }
+    else {
+        Write-Log '수동 IP: 꺼짐 — 자동 IP(DHCP) 그대로 둡니다.'
+    }
+}
 
 $manifest = $null
 try {
@@ -441,6 +457,13 @@ try {
         $usbText = "USB(또는 이 ISO) 루트의 ExtraApps 폴더`r`n`r`n여기에 .exe / .msi 파일을 넣어 두면 윈도우 설치 후 첫 로그온에 자동으로 설치됩니다.`r`n(이미 윈도우가 설치된 PC라면 USB를 꽂고 바탕 화면의 '추가 프로그램 설치' 바로 가기를 실행하세요.)`r`n"
         [System.IO.File]::WriteAllText((Join-Path $usbDir '여기에_추가_설치파일_넣기.txt'), $usbText, $script:Utf8)
         Write-Log 'ISO 루트에 ExtraApps 폴더를 만들었습니다 (USB 나중 추가용)'
+    }
+
+    # network.ini 예시 파일 — USB 루트에 network.ini 로 두면 PC 마다 IP 만 바꿀 수 있다
+    $netSample = Join-Path $stageDir 'network.ini.sample'
+    if (Test-Path -LiteralPath $netSample) {
+        Copy-Item -LiteralPath $netSample -Destination (Join-Path $workDir 'network.ini.sample') -Force
+        Write-Log 'ISO 루트에 network.ini.sample 을 넣었습니다 (USB 루트에 network.ini 로 두면 PC 마다 IP 만 바꿀 수 있습니다).' 'Cyan'
     }
 
     $appsSize = (Get-ChildItem -LiteralPath $appsTarget -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum

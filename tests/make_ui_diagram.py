@@ -143,6 +143,26 @@ for i, label in enumerate(["첫 로그온 자동 로그인", "TPM·RAM·보안�
 text(LX + 12, left_y + 124, "‘직접 고르기’는 기존 데이터를 지우지 않게 설치 화면에서 디스크를 직접 고르고, ‘자동 포맷’은 디스크 0번을 전부 지웁니다.", 6.5, MUTED)
 left_y += h + GAP
 
+# ---- 2-1. 네트워크 설정 (수동 IP)
+h = 116
+card(LX, left_y, LW, h, "네트워크 설정", "유선 랜 · IPv4 · PC마다 다르면 USB의 network.ini")
+checkbox(LX + 12, left_y + 32, "수동 IP 사용 (유선 랜)", False, 7.4)
+text(LX + 176, left_y + 32, "끄면 자동 IP(DHCP) 그대로 둡니다", 6.6, MUTED)
+net_fields = [("IP 주소", "192.168.0.10", ""), ("서브넷 마스크", "255.255.255.0", ""),
+              ("게이트웨이", "192.168.0.1", ""), ("기본 DNS", "168.126.63.1", ""),
+              ("보조 DNS (선택)", "", "예: 168.126.63.2")]
+for i, (label, value, placeholder) in enumerate(net_fields):
+    col = i % 3
+    row = i // 3
+    x = LX + 12 + col * 244
+    y = left_y + 44 + row * 33
+    text(x, y, label, 7.0, TEXT, "bold")
+    field(x, y + 6, 226, 16, value, placeholder)
+text(LX + 12, left_y + 104,
+     "형식이 틀리거나 게이트웨이가 다른 대역이면 만들기 전에 알려 줍니다 · USB 루트 network.ini 가 우선 · 실패하면 자동 IP(DHCP) 로",
+     6.2, MUTED)
+left_y += h + GAP
+
 # ---- 3. 추가할 프로그램
 progs = [(p["name"], p["desc"]) for p in core.DEFAULT_PROGRAMS]
 progs += [("iCloud (Apple)", "Apple 공식 무료 · Store 최신판 자동 설치"),
@@ -157,13 +177,20 @@ button(LX + 70, by, 54, 18, "전체 해제")
 button(LX + 132, by, 92, 18, "＋ 프로그램 추가", "#e3eaf4")
 text(LX + 230, by + 9, "추가설치 폴더를 엽니다", 6.6, MUTED)
 button(LX + 340, by, 52, 18, "폴더 열기")
+modes = ["자동", "자동", "직접", "자동", "자동"]
 for i, (name, desc) in enumerate(progs):
     col = i % 2
     row = i // 2
     x = LX + 14 + col * 356
     y = by + 28 + row * prog_row
-    checkbox(x, y, name, True, 7.6)
-    text(x + 156, y, desc, 6.2, MUTED)
+    checkbox(x, y, name, True, 7.4)
+    text(x + 130, y, desc[:18], 6.0, MUTED)
+    mode = modes[i % len(modes)]
+    button(x + 292, y - 6, 56, 12, mode, "#f4f7fb", ACCENT if mode == "자동" else MUTED, False, 5.4)
+    argtext = "무인 옵션  /S" if i not in (0, 1) else "무인 옵션  (프로그램마다 입력)"
+    if mode == "직접":
+        argtext = "무인 옵션  (직접 설치 — 쓰지 않음)"
+    text(x + 10, y + 9, argtext, 5.6, "#9aa3ad")
 note_y = by + 28 + rows_height(len(progs), prog_row) + 4
 text(LX + 14, note_y, "파일이 없는 프로그램은 회색 ‘파일 없음’으로 표시됩니다 — ISO·설치 파일을 같은 폴더에 두면 자동으로 찾습니다.", 6.4, MUTED)
 checkbox(LX + 14, note_y + 15, "USB 로 구운 뒤에도 USB 루트 ExtraApps 폴더의 프로그램을 자동 설치", True, 7.0)
@@ -273,6 +300,7 @@ summary = [
     ("원본: Windows11_Client_x64_ko-kr_26300_9457.iso", TEXT),
     ("판: Windows 11 (Pro) · 계정: User · 컴퓨터 이름: 자동", TEXT),
     ("디스크: 직접 고르기 (안전)", TEXT),
+    ("네트워크: 수동 IP 192.168.0.10 (게이트웨이 192.168.0.1)", TEXT),
     ("추가 프로그램 %d개 · 정리 항목 %d개" % (PROG_COUNT, BLOAT_COUNT), TEXT),
     ("예상 ISO 크기: 약 10.9 GB", TEXT),
     ("GitHub 베스트: 3개 (LocalSend, EarTrumpet, NanaZip)", ACCENT),
@@ -329,7 +357,7 @@ ax.set_ylim(H, 0)
 ax.add_patch(Rectangle((0, 0), W, H, facecolor=BG, edgecolor="none", zorder=-5))
 ax.add_patch(Rectangle((0, 0), W, 46, facecolor=CARD, edgecolor=LINE, linewidth=0.9))
 text(14, 23, "윈도우 커스텀 빌더", 12.6, HEAD, "bold")
-text(196, 25, "v2", 8.8, "#8b96a2", "bold")
+text(196, 25, "v" + core.VERSION, 8.8, "#8b96a2", "bold")
 text(214, 26, core.CREDIT, 7.6, "#5b6b7c", "bold")
 text(336, 23, "프리셋", 8.4, TEXT, "bold")
 field(378, 12, 116, 21, "사무용_추천")
@@ -345,7 +373,7 @@ ax.add_patch(Rectangle((LX + LW - 9, TOP), 5, left_bottom - TOP - 4, facecolor="
 ax.add_patch(Rectangle((0, H - 30), W, 30, facecolor=CARD, edgecolor=LINE, linewidth=0.9))
 text(12, H - 15, "폴더: C:\\...\\WinCustomBuilder · ISO 1개 · 프로그램 %d개" % PROG_COUNT, 6.6, MUTED)
 text(W - 12, H - 15, "%s · Python 3.12 · 무료 배포" % core.CREDIT, 6.6, MUTED, ha="right")
-text(W / 2, H - 6, "윈도우 커스텀 빌더 v2 — 화면 배치 도식 (실제 창 캡처가 아닌 도해입니다)", 6.2, "#8b96a2", ha="center")
+text(W / 2, H - 6, "윈도우 커스텀 빌더 v%s — 화면 배치 도식 (실제 창 캡처가 아닌 도해입니다)" % core.VERSION, 6.2, "#8b96a2", ha="center")
 
 fig.set_size_inches(W / 100, H / 100)
 ax.set_position([0, 0, 1, 1])

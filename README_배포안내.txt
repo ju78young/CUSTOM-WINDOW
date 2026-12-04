@@ -13,7 +13,7 @@
 
 ■ 설치형(Setup.exe) 만들기 — 리눅스·윈도우 어디서든
   python3 build_setup.py
-     → dist\WinCustomBuilder-Setup-v1.0.1.exe  (약 15MB)
+     → dist\WinCustomBuilder-Setup-v1.1.0.exe  (약 15MB)
   · 윈도우용 파이썬 3.12(tkinter·tcl/tk 포함)를 함께 넣어, 파이썬이 없는 PC 에서도
     창이 바로 뜨게 만듑니다. (윈도우 embeddable 파이썬에는 tkinter 가 없어 안 됩니다)
   · 설치 위치는 내 계정 폴더(%LOCALAPPDATA%\WinCustomBuilder), 설치에 관리자 권한 불필요.
@@ -78,7 +78,7 @@
     build_config.ini        명령줄 방식 설정
     실행.bat                창 열기 (exe 가 있으면 exe 를 엽니다)
     build_custom_win11_iso.bat  창 없이 설정 파일로 만드는 예전 방식
-    setup\                  ISO 안에 들어갈 스크립트 원본 (app_lib.ps1 · extra_apps.ps1)
+    setup\                  ISO 안에 들어갈 스크립트 원본 (app_lib.ps1 · extra_apps.ps1 · set_network.ps1)
     프리셋\                 사무용_추천 · 순정_최소설치
     추가설치\               여기에 .exe/.msi 를 넣으면 목록에 나타남
     tools\                  oscdimg.exe 를 직접 넣어 둘 수 있음

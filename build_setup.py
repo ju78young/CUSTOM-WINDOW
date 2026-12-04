@@ -2,12 +2,12 @@
 # -*- coding: utf-8 -*-
 """윈도우 커스텀 빌더 — 설치형(Setup.exe) 빌드
 
-    python3 build_setup.py                 # dist/WinCustomBuilder-Setup-v1.0.1.exe
+    python3 build_setup.py                 # dist/WinCustomBuilder-Setup-v1.1.0.exe
     python3 build_setup.py --stage only    # 묶을 내용(payload)만 만들고 멈춤
     python3 build_setup.py --verify        # 만든 Setup.exe 안을 다시 열어 확인
 
 만드는 것
-    dist/WinCustomBuilder-Setup-v1.0.1.exe
+    dist/WinCustomBuilder-Setup-v1.1.0.exe
       → %LOCALAPPDATA%\\WinCustomBuilder 에 설치 (관리자 권한 없이 설치)
         바탕화면·시작 메뉴 바로가기, 제거 프로그램(Windows 설정 → 앱)
       → 파이썬이 없는 PC 에서도 창이 바로 열리도록
@@ -41,7 +41,7 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-VERSION = "1.0.1"
+VERSION = "1.1.0"
 APPNAME = "윈도우 커스텀 빌더"
 DIST = Path(os.environ.get("WCB_DIST_DIR") or (HERE / "dist"))
 BUILD = Path(os.environ.get("WCB_BUILD_DIR") or (HERE / "build" / "setup"))
@@ -59,7 +59,7 @@ APP_FILES = [
     "WinBuilder.pyw", "win_builder_core.py",
     "_build_iso.ps1", "build_config.ini", "build_custom_win11_iso.bat",
     "사용법.txt", "사용_조건_및_면책.txt", "THIRD_PARTY_LICENSES.txt", "README.md",
-    "후원_QR.png", "아이콘.ico", "아이콘.png", "UI_배치도식.png",
+    "후원_QR.png", "아이콘.ico", "아이콘.png", "UI_배치도식.png", "network.ini.sample",
 ]
 APP_DIRS = ["setup", "프리셋", "tools"]
 APP_EMPTY = ["추가설치"]
@@ -493,6 +493,7 @@ MUST_HAVE = [
     # 프로그램
     "WinBuilder.pyw", "win_builder_core.py", "_build_iso.ps1", "build_config.ini",
     "build_custom_win11_iso.bat", "setup/app_lib.ps1", "setup/extra_apps.ps1",
+    "setup/set_network.ps1", "network.ini.sample",
     "프리셋/사무용_추천.json", "프리셋/순정_최소설치.json",
     "tools/README.txt", "추가설치/여기에_추가_설치파일_넣기.txt",
     "사용법.txt", "사용_조건_및_면책.txt", "THIRD_PARTY_LICENSES.txt", "README.md",

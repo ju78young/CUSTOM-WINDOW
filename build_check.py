@@ -9,6 +9,7 @@
     · 프로그램이 실행 중에 읽는 파일(_build_iso.ps1, setup\\, 프리셋\\, 추가설치\\, tools\\)이
       exe 옆에 있는지
     · 안내문·사용 조건·오픈소스 고지가 있는지
+    · network.ini.sample(수동 IP 예시)과 setup\\set_network.ps1 이 있는지
     · 후원 QR 그림(후원_QR.png)이 있는지           ← 후원 창에 필요
     · 배포본에 빌드 파일(스펙·배치)이 섞이지 않았는지
 """
@@ -26,9 +27,10 @@ REQUIRED_FILES = [
     "사용_조건_및_면책.txt",
     "THIRD_PARTY_LICENSES.txt",
     "후원_QR.png",
+    "network.ini.sample",
 ]
 REQUIRED_DIRS = ["setup", "프리셋", "추가설치", "tools"]
-REQUIRED_SETUP = ["app_lib.ps1", "extra_apps.ps1"]
+REQUIRED_SETUP = ["app_lib.ps1", "extra_apps.ps1", "set_network.ps1"]
 NOT_FOR_USERS = ["build_exe.bat", "WinCustomBuilder.spec", "build_check.py", "tests"]
 
 

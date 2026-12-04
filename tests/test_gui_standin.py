@@ -198,6 +198,92 @@ class GuiTest(unittest.TestCase):
             self.assertTrue(self.app.dl_vars[item["id"]].get(), item["id"])
         self.assertIn("선택", self.app.v_dl.get())
 
+    # ---------------------------------------------------------------- 네트워크
+    def test_network_card(self):
+        """수동 IP 카드 — 체크박스와 다섯 칸, 기본은 꺼짐"""
+        texts = " | ".join(labels_of(self.root))
+        for word in ("네트워크 설정", "수동 IP 사용 (유선 랜)", "IP 주소", "서브넷 마스크",
+                     "게이트웨이", "기본 DNS", "보조 DNS (선택)"):
+            self.assertIn(word, texts, word)
+        self.assertFalse(self.app.v_manual_ip.get())
+        self.assertIn("자동 IP(DHCP)", self.app.v_summary.get())
+        self.assertEqual(len(self.app.net_entries), 5)
+
+    def test_network_toggle_and_summary(self):
+        self.app.v_manual_ip.set(True)
+        self.app.v_ip.set("192.168.0.10")
+        self.app.v_gateway.set("192.168.0.1")
+        self.app.on_manual_ip_toggle()
+        self.assertIn("수동 IP 192.168.0.10", self.app.v_summary.get())
+
+    def test_network_invalid_blocks_build(self):
+        self._make_iso()
+        self.app.v_manual_ip.set(True)
+        self.app.v_ip.set("192.168.0.10")
+        self.app.v_gateway.set("10.0.0.1")
+        mb.CALLS.clear()
+        self.assertIsNone(self.app.gather_options())
+        kinds = [c[0] for c in mb.CALLS]
+        self.assertIn("showwarning", kinds)
+
+    def test_network_goes_into_network_ini(self):
+        self._make_iso()
+        self.app.v_manual_ip.set(True)
+        self.app.v_ip.set("192.168.0.10")
+        self.app.v_gateway.set("192.168.0.1")
+        self.app.v_dns1.set("168.126.63.1")
+        self.app.make_files_only()
+        stage = PKG / core.STAGE_DIR_NAME
+        ini = (stage / "Setup" / "network.ini").read_text(encoding="utf-8")
+        self.assertIn("ENABLED=1", ini)
+        self.assertIn("IP=192.168.0.10", ini)
+        self.assertIn("GATEWAY=192.168.0.1", ini)
+        self.assertTrue((stage / "Setup" / "set_network.ps1").is_file())
+        self.assertTrue((stage / core.NETWORK_INI_SAMPLE_NAME).is_file())
+        xml = (stage / "autounattend.xml").read_text(encoding="utf-8")
+        self.assertLess(xml.index("set_network.ps1"), xml.index("install_apps.ps1"))
+
+    # ---------------------------------------------------------------- 설치 방식
+    def test_program_mode_change(self):
+        pid = "winget:icloud"
+        self.assertIn(pid, self.app.prog_mode_vars)
+        self.assertEqual(self.app.program_mode(pid), "auto")
+        self.app.prog_mode_vars[pid].set("직접 설치")
+        self.app.set_program_mode(pid)
+        self.assertEqual(self.app.prog_modes[pid], "manual")
+        chosen = [a for a in self.app.selected_apps() if a["id"] == pid]
+        self.assertEqual(chosen[0]["mode"], "manual")
+
+    def test_program_args_edit(self):
+        pid = "winget:icloud"
+        self.app.prog_arg_vars[pid].set("/Q")
+        self.app.on_program_args_changed(pid)
+        self.assertEqual(self.app.prog_args[pid], "/Q")
+
+    def test_preset_keeps_network_and_modes(self):
+        pid = "winget:icloud"
+        self.app.prog_mode_vars[pid].set("직접 설치")
+        self.app.set_program_mode(pid)
+        self.app.prog_arg_vars[pid].set("/Q")
+        self.app.on_program_args_changed(pid)
+        self.app.v_manual_ip.set(True)
+        self.app.v_ip.set("192.168.0.12")
+        self.app.v_gateway.set("192.168.0.1")
+        sd.ANSWER["value"] = "테스트_모드프리셋"
+        self.app.save_current_preset()
+
+        self.app.prog_mode_vars[pid].set("자동 설치")
+        self.app.set_program_mode(pid)
+        self.app.v_manual_ip.set(False)
+        self.app.v_ip.set("")
+        self.app.refresh_presets()
+        self.app.v_preset.set("테스트_모드프리셋")
+        self.app.on_preset_pick()
+        self.assertEqual(self.app.prog_modes[pid], "manual")
+        self.assertEqual(self.app.prog_args[pid], "/Q")
+        self.assertTrue(self.app.v_manual_ip.get())
+        self.assertEqual(self.app.v_ip.get(), "192.168.0.12")
+
     # ---------------------------------------------------------------- ISO
     def _make_iso(self):
         iso = PKG / "테스트.iso"

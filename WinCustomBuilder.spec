@@ -26,7 +26,8 @@ hiddenimports = [
 
 datas = []
 for name in ("사용법.txt", "사용_조건_및_면책.txt", "THIRD_PARTY_LICENSES.txt",
-             "후원_QR.png", "아이콘.png", "_build_iso.ps1", "build_config.ini"):
+             "후원_QR.png", "아이콘.png", "_build_iso.ps1", "build_config.ini",
+             "network.ini.sample"):
     p = PROJECT / name
     if p.exists():
         datas.append((str(p), "."))
@@ -82,7 +83,7 @@ RUNTIME_DIRS = ["setup", "프리셋", "추가설치", "tools"]
 RUNTIME_FILES = [
     "_build_iso.ps1", "build_config.ini", "build_custom_win11_iso.bat",
     "사용법.txt", "사용_조건_및_면책.txt", "THIRD_PARTY_LICENSES.txt",
-    "후원_QR.png", "아이콘.png", "아이콘.ico", "실행.bat",
+    "후원_QR.png", "아이콘.png", "아이콘.ico", "실행.bat", "network.ini.sample",
 ]
 
 

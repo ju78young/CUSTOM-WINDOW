@@ -22,16 +22,28 @@
 - **무인 설치 응답 파일 자동 생성** — 한국어, 대한민국 표준시, 로컬 관리자 계정 자동 생성, TPM·RAM·보안부팅 검사 우회,
   MS 계정 우회(BypassNRO), 첫 로그온 자동 로그인까지 선택한 대로 만들어 집니다.
 - **USB 사후 추가** — ISO를 구운 뒤에도 USB 루트의 `ExtraApps` 폴더에 설치 파일을 넣으면 설치 때 자동으로 설치됩니다.
-- **프리셋** — `사무용_추천`, `순정_최소설치`가 들어 있고, 내 설정을 이름 붙여 저장할 수 있습니다.
+- **수동 IP(유선 랜)** — 창에서 IP·서브넷 마스크·게이트웨이·DNS를 넣으면 첫 로그온에 프로그램 설치보다 먼저 적용합니다.
+  형식이 틀리거나 게이트웨이가 다른 대역이면 ISO를 만들기 전에 알려 줍니다. USB 루트의 `network.ini`가
+  ISO에 넣은 값보다 먼저 적용되므로, PC마다 ISO를 다시 만들지 않고 메모장으로 IP만 바꿀 수 있습니다
+  (Ventoy USB도 같은 방식). 적용에 실패하면 자동 IP(DHCP)로 되돌리고 설치는 계속합니다.
+  결과는 `C:\SetupLogs\network.log`, 바탕화면의 ‘네트워크 다시 설정’ 바로 가기로 다시 실행할 수 있습니다.
+- **프로그램마다 설치 방식을 고름** — 목록에 설치 파일 종류(MSI · Inno Setup · NSIS · 알 수 없음)를 표시하고,
+  프로그램마다 `자동 설치 / 직접 설치 / 복사만`을 고릅니다. 무인 옵션(예: `/S`)도 직접 넣을 수 있습니다.
+  방식을 알 수 없는 파일은 시험 실행하지 않고 기본이 ‘직접 설치’이며, 바탕화면의 `직접 설치` 폴더로 복사만 됩니다.
+  자동 설치가 실패한 파일도 같은 폴더로 옮깁니다(다음 로그온에 설치 창을 자동으로 다시 여는 예약은 없앴습니다).
+- **설치 시간 줄이기** — 프로그램마다 제한 시간을 기본 10분(큰 프로그램 20분)으로 줄이고, 넘기면 자식 프로세스까지
+  끝낸 뒤 다른 옵션으로 다시 시도하지 않습니다. 첫 로그온에 `winget`이 없으면 App Installer 등록을 요청하고
+  최대 5분 기다립니다. 끝나면 프로그램별 성공/실패와 걸린 시간을 로그에 요약합니다.
+- **프리셋** — `사무용_추천`, `순정_최소설치`가 들어 있고, 내 설정(네트워크·설치 방식·무인 옵션 포함)을 이름 붙여 저장할 수 있습니다.
 - **설치 실패 대비** — 자동 설치가 실패한 프로그램은 `C:\SetupLogs\install_apps.log`에 남고,
-  바탕화면의 ‘설치 안 된 프로그램 다시 설치’로 다시 시도할 수 있습니다.
+  설치 파일은 바탕화면의 `직접 설치` 폴더로 옮겨 두어 사용자가 직접 실행할 수 있습니다.
 
 ## 빠른 시작
 
 **설치형 — 권장**
 
 1. **내려받기** — [Releases](https://github.com/ju78young/CUSTOM-WINDOW/releases/latest)에서
-   `WinCustomBuilder-Setup-v1.0.1.exe`를 받아 더블클릭합니다.
+   `WinCustomBuilder-Setup-v1.1.0.exe`를 받아 더블클릭합니다.
    파이썬이 없어도 창이 바로 뜹니다(파이썬 3.12 + tkinter가 함께 설치됩니다).
    내 계정 폴더(`%LOCALAPPDATA%\WinCustomBuilder`)에 설치되며 설치에 관리자 권한은 필요 없습니다.
    바탕화면·시작 메뉴 바로가기와 제거 프로그램(Windows 설정 → 앱)이 함께 만들어집니다.
@@ -43,7 +55,7 @@
 5. **제작** — `▶ 커스텀 ISO 제작 시작`을 누릅니다. 진행률과 로그가 오른쪽에 표시됩니다.
 6. **USB 만들기** — 완성된 ISO를 Rufus나 [Ventoy](https://www.ventoy.net)로 USB에 넣고 부팅합니다.
 
-**무설치(소스 판)** — 설치 없이 쓰려면 `WinCustomBuilder-v1.0.1.zip`을 받아 압축을 풀고
+**무설치(소스 판)** — 설치 없이 쓰려면 `WinCustomBuilder-v1.1.0.zip`을 받아 압축을 풀고
 `실행.bat`을 더블클릭합니다(파이썬이 없으면 자동 설치).
 
 > Ventoy를 쓸 때는 부팅 메뉴에서 `Boot in normal mode`를 고르세요. 그래야 `autounattend.xml`이 정상 동작합니다.
@@ -64,7 +76,7 @@
 리눅스·윈도우 어디서든 만들 수 있습니다 (NSIS 3.11 + 윈도우용 파이썬 3.12를 묶음).
 
 ```bash
-python3 build_setup.py             # dist/WinCustomBuilder-Setup-v1.0.1.exe
+python3 build_setup.py             # dist/WinCustomBuilder-Setup-v1.1.0.exe
 python3 build_setup.py --stage only   # 묶을 내용만 만들고 멈춤
 python3 build_setup.py --verify       # 만든 Setup.exe 안을 다시 열어 구성 검사
 ```
@@ -110,7 +122,7 @@ win_builder_core.py         엔진 — ISO 찾기, 무인 파일 생성, 내려�
 _build_iso.ps1              ISO 제작 엔진 (마운트·복사·oscdimg)
 build_config.ini            명령줄 방식 설정
 build_custom_win11_iso.bat  창 없이 설정 파일로 만드는 예전 방식
-setup\                      ISO 안에 들어갈 스크립트 원본 (app_lib.ps1 · extra_apps.ps1)
+setup\                      ISO 안에 들어갈 스크립트 원본 (app_lib.ps1 · extra_apps.ps1 · set_network.ps1)
 프리셋\                     사무용_추천 · 순정_최소설치 (내 프리셋 저장 위치)
 추가설치\                   여기에 .exe/.msi를 넣으면 목록에 나타남
 tools\                      oscdimg.exe를 직접 넣어 둘 수 있음
@@ -118,6 +130,7 @@ build_exe.bat               WinCustomBuilder.exe 빌드
 WinCustomBuilder.spec       PyInstaller 빌드 설정
 build_setup.py              설치형(Setup.exe) 빌드 — 내장 파이썬 + NSIS
 build_check.py              배포 폴더 점검 (build_exe.bat이 자동 실행)
+network.ini.sample          수동 IP 예시 파일 (USB 루트에 network.ini로 두고 메모장으로 수정)
 tests\                      자동 테스트 · UI 도식/아이콘 생성 스크립트
 사용법.txt                  사용자용 설명서 (화면별 사용법·문제 해결)
 사용_조건_및_면책.txt       이용 조건과 면책
@@ -129,7 +142,7 @@ UI_배치도식.png             화면 배치 도식
 ## 개발자용 — 테스트
 
 ```bash
-python3 tests/run_tests.py             # 엔진·화면(대역)·빌드 파일·문서 검사 81개
+python3 tests/run_tests.py             # 엔진·화면(대역)·빌드 파일·문서 검사 114개
 python3 tests/run_tests.py --online    # 내려받기 주소까지 실제 확인 (인터넷 필요)
 python3 tests/make_ui_diagram.py       # UI_배치도식.png 다시 그리기 (matplotlib)
 python3 tests/make_icon.py             # 아이콘.ico / 아이콘.png 다시 만들기 (Pillow)
@@ -151,7 +164,8 @@ python3 tests/make_icon.py             # 아이콘.ico / 아이콘.png 다시 �
 **하는 일**
 
 - 원본 ISO는 그대로 두고 무인 설치 응답 파일과 스크립트만 더해 새 ISO를 만듭니다(원본 이미지를 뜯어고치지 않아 오류가 적습니다).
-- 선택한 프로그램을 첫 로그온에 조용히 설치하고, 실패하면 로그를 남깁니다.
+- 선택한 프로그램을 첫 로그온에 조용히 설치하고, 실패하면 로그를 남기고 ‘직접 설치’ 폴더로 모아 둡니다.
+- 선택한 수동 IP를 첫 로그온에 유선 랜에만 적용하고, 실패하면 자동 IP로 되돌립니다.
 - 선택한 윈도우 기본 앱만 제거합니다.
 
 **하지 않는 일**

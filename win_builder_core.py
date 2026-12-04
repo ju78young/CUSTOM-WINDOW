@@ -29,9 +29,24 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSION = "2.0"
+VERSION = "2.1"
 CREDIT = "제작자 Jang Juyoung"
 APP_NAME = "WinCustomBuilder"
+
+# 설치 제한 시간 (분) — 기본 10분, 큰 프로그램만 20분
+DEFAULT_TIMEOUT_MIN = 10
+LONG_TIMEOUT_MIN = 20
+LONG_APP_BYTES = 150 * 1024 * 1024      # 150MB 이상이면 큰 프로그램으로 본다
+
+# 설치 방식 — 화면에서 프로그램마다 고를 수 있다
+INSTALL_MODES = ("auto", "manual", "copy")
+INSTALL_MODE_LABELS = {"auto": "자동 설치", "manual": "직접 설치", "copy": "복사만"}
+INSTALLER_KIND_LABELS = {
+    "msi": "MSI", "inno": "Inno Setup", "nsis": "NSIS",
+    "portable": "설치 없이 씀", "folder": "설치 폴더", "winget": "winget(Store)",
+    "unknown": "알 수 없음",
+}
+NETWORK_INI_SAMPLE_NAME = "network.ini.sample"
 
 # ---------------------------------------------------------------------------
 # 후원 (프로그램은 무료 배포 — 후원은 자발적)
@@ -97,7 +112,7 @@ DEFAULT_PROGRAMS = [
         "target": "WhaleSetup.exe",
         "args": "/silent",
         "fallbacks": ["--silent"],
-        "timeout": 20,
+        "timeout": 10,
         "verify": [
             "(Join-Path $env:ProgramFiles 'Naver\\Naver Whale\\Application\\whale.exe')",
             "(Join-Path $env:ProgramFiles 'Naver\\Naver Whale')",
@@ -330,7 +345,8 @@ WINGET_APPS = [
     {"id": "winget:icloud", "name": "iCloud (Apple)", "desc": "Apple 공식 무료 · Store 최신판 자동 설치",
      "winget_id": "9PKTQ5699M62", "source": "msstore", "found": True, "path": "", "size": 0,
      "kind": "winget", "is_dir": False, "target": "", "args": "", "fallbacks": [],
-     "timeout": 30, "verify": [], "verify_display": ""},
+     "timeout": DEFAULT_TIMEOUT_MIN, "installer": "winget", "mode": "auto",
+     "verify": [], "verify_display": ""},
 ]
 
 # GitHub 베스트 중 설치 파일이 없어 winget 으로 받는 앱 (EarTrumpet · NanaZip)
@@ -347,13 +363,30 @@ for _item in GITHUB_BEST:
         "group": "github",
         "found": True, "path": "", "size": int(_item.get("size_hint") or 0),
         "kind": "winget", "is_dir": False, "target": "", "args": "", "fallbacks": [],
-        "timeout": 30, "verify": [], "verify_display": "",
+        "timeout": DEFAULT_TIMEOUT_MIN, "installer": "winget", "mode": "auto",
+        "verify": [], "verify_display": "",
     })
 
 
 # ---------------------------------------------------------------------------
 # 작은 도우미
 # ---------------------------------------------------------------------------
+
+def install_timeout(size_hint=0, long=False) -> int:
+    """설치 제한 시간(분) — 기본 10분, 큰 프로그램만 20분.
+
+    예전에는 한 프로그램에 20~30분씩 기다려서, 설치가 멈춘 것처럼 보이면
+    전체 설치가 오래 걸렸다. 이제는 기본 10분으로 줄이고 큰 것만 20분을 준다.
+    """
+    if long:
+        return LONG_TIMEOUT_MIN
+    try:
+        if int(size_hint or 0) >= LONG_APP_BYTES:
+            return LONG_TIMEOUT_MIN
+    except (TypeError, ValueError):
+        pass
+    return DEFAULT_TIMEOUT_MIN
+
 
 def human_size(num) -> str:
     try:
@@ -511,7 +544,8 @@ def find_default_programs(roots=None) -> list[dict]:
         item["kind"] = "default"
         item["target"] = spec["target"]
         item["pattern"] = hit_name_pattern(spec["patterns"][0], spec["target"])
-        result.append(item)
+        item["timeout"] = int(spec.get("timeout") or install_timeout(item.get("size")))
+        result.append(mark_program(item))
     return result
 
 
@@ -537,23 +571,24 @@ def scan_extra_files(directory=None) -> list[dict]:
     except OSError:
         return found
     for p in sorted(files, key=lambda x: x.name.lower()):
-        found.append({
+        size = p.stat().st_size
+        found.append(mark_program({
             "id": "file:" + p.name.lower(),
             "name": p.stem,
             "desc": "추가설치 폴더",
             "path": str(p),
-            "size": p.stat().st_size,
+            "size": size,
             "is_dir": False,
             "kind": "extra",
             "found": True,
             "target": p.name,
             "args": dl_args_for_name(p.name),
             "fallbacks": [],
-            "timeout": 25,
+            "timeout": install_timeout(size),
             "verify": [],
             "verify_display": "",
             "portable": p.suffix.lower() in (".exe",) and looks_portable(p.name),
-        })
+        }))
     return found
 
 
@@ -586,7 +621,7 @@ def find_catalog_programs(downloads=None, extra_files=None) -> list[dict]:
             continue
         if any(fnmatch.fnmatch(name, pattern.lower()) for name in have):
             continue
-        result.append({
+        result.append(mark_program({
             "id": "dl:" + item["id"],
             "name": item["name"],
             "desc": "%s · %s" % (item["license"], item["desc"]),
@@ -599,36 +634,37 @@ def find_catalog_programs(downloads=None, extra_files=None) -> list[dict]:
             "target": item.get("glob", "").replace("*", ""),
             "args": item.get("args", ""),
             "fallbacks": item.get("fallbacks", []),
-            "timeout": 30,
+            "timeout": install_timeout(item.get("size_hint")),
             "verify": [],
             "verify_display": "",
             "portable": bool(item.get("portable")),
             "default_on": bool(item.get("default_on")),
             "license": item.get("license", ""),
-        })
+        }))
     return result
 
 
 def app_from_download(item: dict, path) -> dict:
     """내려받은 파일을 설치 항목으로 바꾼다."""
     path = Path(path)
-    return {
+    size = path.stat().st_size if path.exists() else int(item.get("size_hint") or 0)
+    return mark_program({
         "id": "file:" + path.name.lower(),
         "name": item["name"],
         "desc": "%s · %s" % (item["license"], item["desc"]),
         "path": str(path),
-        "size": path.stat().st_size if path.exists() else 0,
+        "size": size,
         "found": True,
         "is_dir": False,
         "kind": "extra",
         "target": path.name,
         "args": item.get("args") or dl_args_for_name(path.name),
         "fallbacks": item.get("fallbacks", []),
-        "timeout": 30,
+        "timeout": install_timeout(size),
         "verify": [],
         "verify_display": "",
         "portable": bool(item.get("portable")) or looks_portable(path.name),
-    }
+    })
 
 
 def winget_fallback_app(item: dict):
@@ -648,7 +684,8 @@ def winget_fallback_app(item: dict):
         "path": "", "size": 0, "found": True, "is_dir": False,
         "kind": "winget", "winget_id": winget_id,
         "source": item.get("winget_source") or "winget",
-        "target": "", "args": "", "fallbacks": [], "timeout": 30,
+        "target": "", "args": "", "fallbacks": [], "timeout": DEFAULT_TIMEOUT_MIN,
+        "installer": "winget", "mode": "auto",
         "verify": [], "verify_display": "",
     }
 
@@ -686,6 +723,222 @@ def dl_args_for_name(name: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+# 설치 파일 종류 판별 — 자동 설치 / 직접 설치를 나누기 위해
+#   (setup\app_lib.ps1 의 Get-InstallerKind 와 같은 방식: 파일 앞부분에서 표시를 찾는다)
+# ---------------------------------------------------------------------------
+
+INSTALLER_SIGNATURE_BYTES = 4 * 1024 * 1024
+
+
+def detect_installer_kind(path, name="") -> str:
+    """설치 파일 종류 — msi / inno / nsis / portable / unknown
+
+    · .msi 는 확장자만으로 알 수 있다.
+    · .exe 는 앞부분(4MB)에서 'Inno Setup' · 'Nullsoft' 표시를 찾는다.
+    · 이름에 portable 이 들어가면 portable 로 본다.
+    알 수 없으면 'unknown' — 이때는 시험 실행하지 않고 '직접 설치'로 둔다.
+    """
+    filename = str(name or Path(str(path)).name or "")
+    ext = os.path.splitext(filename)[1].lower()
+    if not ext:
+        ext = os.path.splitext(str(path))[1].lower()
+    if ext == ".msi":
+        return "msi"
+    if ext != ".exe":
+        return "unknown"
+    if looks_portable(filename):
+        return "portable"
+    try:
+        p = Path(path)
+        if not p.is_file():
+            return "unknown"
+        with open(p, "rb") as f:
+            head = f.read(INSTALLER_SIGNATURE_BYTES)
+    except OSError:
+        return "unknown"
+    text = head.decode("ascii", "ignore")
+    if "Inno Setup" in text:
+        return "inno"
+    if "Nullsoft" in text:
+        return "nsis"
+    return "unknown"
+
+
+def installer_kind_label(kind: str) -> str:
+    return INSTALLER_KIND_LABELS.get(str(kind or "").lower(), INSTALLER_KIND_LABELS["unknown"])
+
+
+def decide_install_mode(installer: str, args: str = "", portable: bool = False) -> str:
+    """설치 방식 기본값.
+
+    · 설치 없이 쓰는 프로그램      → 'copy'  (C:\\Tools 로 복사)
+    · 무인 옵션이 이미 정해져 있음 → 'auto'  (그 옵션으로 자동 설치)
+    · MSI · Inno Setup · NSIS      → 'auto'  (종류별 무인 옵션으로 자동 설치)
+    · 알 수 없음                   → 'manual' (바탕 화면 '직접 설치' 폴더로 복사)
+
+    옵션을 바꿔 가며 시험 실행하지 않기 위해, 모르는 것은 직접 설치로 둔다.
+    """
+    if portable:
+        return "copy"
+    if str(args or "").strip():
+        return "auto"
+    if str(installer or "").lower() in ("msi", "inno", "nsis"):
+        return "auto"
+    return "manual"
+
+
+def mark_program(app: dict) -> dict:
+    """프로그램 항목에 설치 파일 종류와 기본 설치 방식을 붙인다."""
+    item = app
+    kind_type = item.get("kind")
+    if kind_type == "winget":
+        item["installer"] = "winget"
+        item.setdefault("mode", "auto")
+        return item
+    if item.get("is_dir"):
+        item["installer"] = "folder"
+        item.setdefault("mode", "auto")
+        return item
+    path = item.get("path") or ""
+    name = item.get("target") or Path(str(path)).name
+    if not item.get("installer"):
+        if item.get("portable"):
+            installer = "portable"
+        else:
+            installer = detect_installer_kind(path, name) if path else detect_installer_kind("", name)
+        item["installer"] = installer
+    if not item.get("mode"):
+        item["mode"] = decide_install_mode(installer, item.get("args") or "", bool(item.get("portable")))
+    return item
+
+
+# ---------------------------------------------------------------------------
+# 수동 IP (유선 랜 · IPv4) 설정
+# ---------------------------------------------------------------------------
+
+NETWORK_KEYS = ("manual_ip", "ip_address", "subnet_mask", "gateway", "dns_primary", "dns_secondary")
+DEFAULT_SUBNET_MASK = "255.255.255.0"
+
+
+def _net_parse_ip(value):
+    import ipaddress
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        return ipaddress.IPv4Address(text)
+    except ValueError:
+        return None
+
+
+def _net_parse_mask(value):
+    import ipaddress
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        net = ipaddress.IPv4Network("0.0.0.0/" + text, strict=False)
+    except ValueError:
+        return None
+    if str(net.netmask) != text:
+        return None
+    return net
+
+
+def validate_network(opts: dict) -> list[str]:
+    """수동 IP 설정 점검 — 문제가 있으면 한국어 문장 목록을 돌려준다(없으면 정상)."""
+    import ipaddress
+    if not opts.get("manual_ip"):
+        return []
+    problems = []
+    ip = _net_parse_ip(opts.get("ip_address"))
+    mask = _net_parse_mask(opts.get("subnet_mask") or DEFAULT_SUBNET_MASK)
+    gw = _net_parse_ip(opts.get("gateway"))
+    dns1 = str(opts.get("dns_primary") or "").strip()
+    dns2 = str(opts.get("dns_secondary") or "").strip()
+
+    if not str(opts.get("ip_address") or "").strip():
+        problems.append("IP 주소를 입력해 주세요.")
+    elif ip is None:
+        problems.append("IP 주소 형식이 아닙니다: %s (예: 192.168.0.10)" % opts.get("ip_address"))
+
+    if not str(opts.get("subnet_mask") or "").strip():
+        problems.append("서브넷 마스크를 입력해 주세요.")
+    elif mask is None:
+        problems.append("서브넷 마스크 형식이 아닙니다: %s (예: 255.255.255.0)" % opts.get("subnet_mask"))
+
+    if not str(opts.get("gateway") or "").strip():
+        problems.append("게이트웨이를 입력해 주세요.")
+    elif gw is None:
+        problems.append("게이트웨이 형식이 아닙니다: %s (예: 192.168.0.1)" % opts.get("gateway"))
+
+    net = None                      # IP 와 마스크로 정해지는 대역
+    if ip is not None and mask is not None:
+        try:
+            net = ipaddress.IPv4Network("%s/%d" % (ip, mask.prefixlen), strict=False)
+        except ValueError:
+            net = None
+
+    if net is not None:
+        if ip in (net.network_address, net.broadcast_address):
+            problems.append("%s 은(는) 이 대역에서 쓸 수 없는 주소입니다(네트워크·브로드캐스트 주소)." % ip)
+        if gw is not None and gw not in net:
+            problems.append("게이트웨이 %s 은(는) IP 대역(%s)과 다릅니다. 같은 대역의 공유기 주소를 넣어 주세요."
+                            % (gw, net.with_prefixlen))
+
+    for label, value in (("기본 DNS", dns1), ("보조 DNS", dns2)):
+        if value and _net_parse_ip(value) is None:
+            problems.append("%s 주소 형식이 아닙니다: %s" % (label, value))
+    return problems
+
+
+def network_prefix_length(mask: str) -> int:
+    parsed = _net_parse_mask(mask or DEFAULT_SUBNET_MASK)
+    return int(parsed.prefixlen) if parsed else 24
+
+
+def build_network_ini(opts: dict) -> str:
+    """설치 스크립트가 읽을 network.ini (C:\\Setup\\network.ini)."""
+    enabled = "1" if opts.get("manual_ip") else "0"
+    lines = [
+        "# network.ini — 첫 로그온에 유선 랜 IPv4 주소를 이 값으로 바꿉니다.",
+        "# USB 루트에 같은 이름(network.ini)으로 두면 이 파일보다 먼저 읽힙니다.",
+        "# ENABLED=1 이면 적용, 0 이면 그대로 둡니다 (자동 IP).",
+        "ENABLED=%s" % enabled,
+        "IP=%s" % (str(opts.get("ip_address") or "").strip() if opts.get("manual_ip") else ""),
+        "MASK=%s" % (str(opts.get("subnet_mask") or "").strip() if opts.get("manual_ip") else ""),
+        "GATEWAY=%s" % (str(opts.get("gateway") or "").strip() if opts.get("manual_ip") else ""),
+        "DNS1=%s" % (str(opts.get("dns_primary") or "").strip() if opts.get("manual_ip") else ""),
+        "DNS2=%s" % (str(opts.get("dns_secondary") or "").strip() if opts.get("manual_ip") else ""),
+    ]
+    return "\n".join(lines) + "\n"
+
+
+NETWORK_INI_SAMPLE = """# network.ini — PC 마다 IP 를 바꾸고 싶을 때 쓰는 예시 파일입니다.
+#
+# 쓰는 법
+#   1) 이 파일 이름을 network.ini 로 바꿉니다.
+#   2) USB(부팅 USB·Ventoy) 맨 위(루트)에 넣습니다.
+#      → 윈도우를 설치하는 PC 마다 ISO 를 다시 만들지 않고 IP 만 바꿀 수 있습니다.
+#      (C:\\Setup\\network.ini 는 ISO 를 만들 때 넣은 값입니다. USB 루트 파일이 있으면 그 값이 이깁니다.)
+#   3) ENABLED=1 로 두면 첫 로그온에 유선 랜 주소를 이 값으로 바꿉니다.
+#      ENABLED=0 이면 건드리지 않습니다(자동 IP).
+#
+#  · 유선 랜(이더넷)에만 적용합니다. Wi-Fi·가상 어댑터는 건드리지 않습니다.
+#  · 랜선이 꽂힌 어댑터를 먼저 고릅니다.
+#  · 형식이 틀리거나 적용에 실패하면 자동 IP(DHCP)로 되돌리고 설치를 계속합니다.
+#  · 결과는 C:\\SetupLogs\\network.log 에 남습니다.
+
+ENABLED=1
+IP=192.168.0.10
+MASK=255.255.255.0
+GATEWAY=192.168.0.1
+DNS1=168.126.63.1
+DNS2=168.126.63.2
+"""
+
+
+# ---------------------------------------------------------------------------
 # 옵션 기본값 · 프리셋
 # ---------------------------------------------------------------------------
 
@@ -706,6 +959,13 @@ def default_options() -> dict:
         "work_dir": "C:\\WinBuild",
         "iso_label": "WIN_CUSTOM",
         "install_adk": True,
+        # 수동 IP (유선 랜 · IPv4) — 기본은 꺼짐(자동 IP)
+        "manual_ip": False,
+        "ip_address": "",
+        "subnet_mask": DEFAULT_SUBNET_MASK,
+        "gateway": "",
+        "dns_primary": "",
+        "dns_secondary": "",
     }
 
 
@@ -724,12 +984,15 @@ def load_preset(path) -> dict:
         "name": data.get("name") or Path(path).stem,
         "options": opts,
         "programs": list(data.get("programs", [])),
+        "program_modes": dict(data.get("program_modes") or {}),
+        "program_args": dict(data.get("program_args") or {}),
         "bloat": list(data.get("bloat", [])),
         "downloads": list(data.get("downloads", [])),
     }
 
 
-def save_preset(path, name, options, programs, bloat, downloads) -> Path:
+def save_preset(path, name, options, programs, bloat, downloads,
+                program_modes=None, program_args=None) -> Path:
     payload = {
         "name": name,
         "options": options,
@@ -737,6 +1000,10 @@ def save_preset(path, name, options, programs, bloat, downloads) -> Path:
         "bloat": bloat,
         "downloads": downloads,
     }
+    if program_modes:
+        payload["program_modes"] = program_modes
+    if program_args:
+        payload["program_args"] = program_args
     return write_text(Path(path), json.dumps(payload, ensure_ascii=False, indent=2), bom=True)
 
 
@@ -925,12 +1192,18 @@ def build_autounattend(opts: dict) -> str:
     add('      <FirstLogonCommands>')
     add('        <SynchronousCommand wcm:action="add">')
     add('          <Order>1</Order>')
+    add('          <Description>네트워크(수동 IP) 설정</Description>')
+    add('          <CommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\\Setup\\set_network.ps1"</CommandLine>')
+    add('          <RequiresUserInput>false</RequiresUserInput>')
+    add('        </SynchronousCommand>')
+    add('        <SynchronousCommand wcm:action="add">')
+    add('          <Order>2</Order>')
     add('          <Description>윈도우 기본 앱 정리</Description>')
     add('          <CommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\\Setup\\remove_bloat.ps1"</CommandLine>')
     add('          <RequiresUserInput>false</RequiresUserInput>')
     add('        </SynchronousCommand>')
     add('        <SynchronousCommand wcm:action="add">')
-    add('          <Order>2</Order>')
+    add('          <Order>3</Order>')
     add('          <Description>프로그램 자동 설치</Description>')
     add('          <CommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\\Setup\\install_apps.ps1"</CommandLine>')
     add('          <RequiresUserInput>false</RequiresUserInput>')
@@ -964,9 +1237,17 @@ PS_HEADER = """# -*- coding: utf-8 -*-
   install_apps.ps1 — 첫 로그온 자동 설치 (윈도우 커스텀 GUI 빌더가 만들었습니다)
 
   실행 시점 : 윈도우 설치 후 첫 로그온 1회 (autounattend.xml 의 FirstLogonCommands)
+  실행 순서 : 1) set_network.ps1(수동 IP) → 2) remove_bloat.ps1 → 3) install_apps.ps1
   실행 위치 : C:\\Setup\\install_apps.ps1
   설치 파일 : C:\\Setup\\Apps  (+ C:\\Setup\\Apps\\Extra : 추가 프로그램)
   로그      : C:\\SetupLogs\\install_apps.log
+
+  설치 방식 (프로그램마다 고른 대로)
+    - 자동 설치 : 무인 옵션으로 조용히 설치합니다.
+    - 직접 설치 : 바탕 화면의 [직접 설치] 폴더로 설치 파일만 복사합니다.
+    - 복사만    : C:\\Tools 에 파일을 복사하고 바로 가기를 만듭니다.
+  자동 설치가 실패한 파일도 [직접 설치] 폴더로 옮깁니다.
+  다음 로그온 때 설치 창을 자동으로 다시 여는 예약(RunOnce)은 하지 않습니다.
 
   선택한 프로그램
 {app_lines}
@@ -1027,14 +1308,60 @@ $results = New-Object System.Collections.ArrayList
 """
 
 
+def installer_patterns(app: dict) -> list[str]:
+    """설치 스크립트가 찾을 파일 이름 목록 — **정확한 파일 이름을 맨 앞에** 둔다.
+
+    예전에는 pattern 이 없는 항목(내려받은 유틸·추가설치 폴더 파일)이 '*.exe' 로
+    찾아져서, 여러 개를 고르면 늘 첫 번째 파일 하나만 실행되는 버그가 있었다.
+    ISO 안에서는 파일 이름이 target 과 같으므로 target 이 곧 정확한 이름이다.
+    """
+    target = str(app.get("target") or "").strip()
+    pattern = str(app.get("pattern") or "").strip()
+    out = []
+    if target:
+        out.append(target)
+    if pattern and pattern not in out:
+        out.append(pattern)
+    if not out:
+        out.append("*.exe")
+    return out
+
+
+def app_manual_block(app: dict) -> str:
+    """[직접 설치] 블록 — 설치하지 않고 바탕 화면 '직접 설치' 폴더로 복사만 한다.
+
+    알 수 없는 방식의 설치 파일이나, 사용자가 '직접 설치'를 고른 프로그램에 쓴다.
+    옵션을 바꿔 가며 시험 실행하지 않고, 사용자가 직접 실행하도록 파일만 모아 둔다.
+    """
+    lines = []
+    lines.append('# ---------------------------------------------------------------------------')
+    lines.append('# %s — 직접 설치 (파일만 복사)' % (app.get("name") or "프로그램"))
+    if app.get("desc"):
+        lines.append('#   %s' % app["desc"])
+    lines.append('# ---------------------------------------------------------------------------')
+    if app.get("is_dir") and app.get("inner_installer"):
+        lines.append("$f = Get-Item -LiteralPath (Join-Path $AppsDir %s) -ErrorAction SilentlyContinue"
+                     % ps_quote(app.get("target")))
+    else:
+        lines.append("$f = Find-InstallerFile -AppDir $AppsDir -Patterns @(%s)"
+                     % ", ".join(ps_quote(x) for x in installer_patterns(app)))
+    lines.append("$r = Copy-InstallerForManual -Name %s -FilePath $(if ($f) { $f.FullName } else { '' })"
+                 % ps_quote(app.get("name") or "프로그램"))
+    lines.append("[void]$results.Add($r)")
+    lines.append("")
+    return "\n".join(lines)
+
+
 def app_install_block(app: dict) -> str:
     """프로그램 하나 설치 블록"""
+    if (app.get("mode") or "auto") == "manual":
+        return app_manual_block(app)
+
     name = ps_quote(app.get("name") or "프로그램")
-    target = app.get("target") or ""
-    pattern = app.get("pattern") or ("*" + (os.path.splitext(target)[1] or ".exe"))
+    patterns = installer_patterns(app)
     args = app.get("args") or ""
     fallbacks = [f for f in (app.get("fallbacks") or []) if f]
-    timeout = int(app.get("timeout") or 20)
+    timeout = int(app.get("timeout") or DEFAULT_TIMEOUT_MIN)
     verify = app.get("verify") or []
     display = app.get("verify_display") or ""
 
@@ -1049,7 +1376,8 @@ def app_install_block(app: dict) -> str:
         lines.append("$f = Join-Path $AppsDir '%s\\%s'" % (app.get("target"), app["inner_installer"]))
         lines.append("if (-not (Test-Path -LiteralPath $f)) { $f = $null }")
     else:
-        lines.append("$f = Find-InstallerFile -AppDir $AppsDir -Patterns @(%s)" % ps_quote(pattern))
+        lines.append("$f = Find-InstallerFile -AppDir $AppsDir -Patterns @(%s)"
+                     % ", ".join(ps_quote(x) for x in patterns))
     file_expr = "$(if ($f) { $f.FullName } else { '' })"
     parts = ["-Name " + name, "-FilePath " + file_expr]
     if args:
@@ -1063,7 +1391,7 @@ def app_install_block(app: dict) -> str:
     if display:
         parts.append("-VerifyDisplayName " + ps_quote(display))
     if app.get("workdir_sub"):
-        parts.append("-WorkDir (Join-Path $AppsDir %s)" % ps_quote(app["workdir_sub"]))
+        parts.append("-WorkingDirectory (Join-Path $AppsDir %s)" % ps_quote(app["workdir_sub"]))
     parts.append("-TimeoutMinutes %d" % timeout)
     parts.append("-SkipIfPresent")
 
@@ -1080,16 +1408,20 @@ def build_install_apps_ps1(opts: dict, apps: list[dict]) -> str:
     app_lines = ""
     if apps:
         for app in apps:
-            app_lines += "    - %s\n" % (app.get("name") or "프로그램")
+            suffix = "  → 직접 설치" if (app.get("mode") or "auto") == "manual" else ""
+            app_lines += "    - %s%s\n" % (app.get("name") or "프로그램", suffix)
     else:
         app_lines += "    - (선택한 기본 프로그램 없음 — 추가 프로그램만 설치)\n"
     auto_reboot = "$true" if opts.get("auto_reboot", True) else "$false"
     head = PS_HEADER.format(app_lines=app_lines.rstrip("\n"), auto_reboot=auto_reboot)
 
     body = []
-    portable = [a for a in apps if a.get("portable")]
-    normal = [a for a in apps if not a.get("portable") and a.get("kind") != "winget"]
-    winget_apps = [a for a in apps if a.get("kind") == "winget"]
+    portable = [a for a in apps if a.get("portable") and (a.get("mode") or "auto") != "manual"]
+    manual = [a for a in apps if (a.get("mode") or "auto") == "manual"]
+    winget_apps = [a for a in apps if a.get("kind") == "winget" and (a.get("mode") or "auto") != "manual"
+                   and not a.get("portable")]
+    normal = [a for a in apps if not a.get("portable") and a.get("kind") != "winget"
+              and (a.get("mode") or "auto") != "manual"]
 
     for app in normal:
         body.append(app_install_block(app))
@@ -1099,22 +1431,33 @@ def build_install_apps_ps1(opts: dict, apps: list[dict]) -> str:
         body.append("# 설치할 때 인터넷에서 최신판을 받는 앱 (Microsoft Store / winget)")
         body.append("# ---------------------------------------------------------------------------")
         for app in winget_apps:
-            body.append("$r = Invoke-WingetInstall -Name %s -Id %s -Source %s" % (
-                ps_quote(app.get("name")), ps_quote(app.get("winget_id")), ps_quote(app.get("source") or "msstore")))
+            body.append("$r = Invoke-WingetInstall -Name %s -Id %s -Source %s -TimeoutMinutes %d" % (
+                ps_quote(app.get("name")), ps_quote(app.get("winget_id")),
+                ps_quote(app.get("source") or "msstore"),
+                int(app.get("timeout") or DEFAULT_TIMEOUT_MIN)))
             body.append("[void]$results.Add($r)")
             body.append("")
 
     if portable:
         body.append("# ---------------------------------------------------------------------------")
-        body.append("# 설치 없이 쓰는 프로그램 — C:\\Tools 로 복사하고 바탕 화면 바로가기")
+        body.append("# 설치 없이 쓰는 프로그램 — C:\\\\Tools 로 복사하고 바탕 화면 바로가기")
         body.append("# ---------------------------------------------------------------------------")
-        body.append("$toolsDir = 'C:\\Tools'")
+        body.append("$toolsDir = 'C:\\\\Tools'")
         body.append("if (-not (Test-Path -LiteralPath $toolsDir)) { New-Item -ItemType Directory -Path $toolsDir -Force | Out-Null }")
         body.append("$portable = Invoke-PortableCopy -AppsDir $AppsDir -ToolsDir $toolsDir")
         body.append("if ($portable -ne $null) {")
-        body.append("    Write-InstallLog ('설치 없이 쓰는 프로그램: ' + $portable.Count + '개를 C:\\Tools 에 두었습니다.')")
+        body.append("    Write-InstallLog ('설치 없이 쓰는 프로그램: ' + $portable.Count + '개를 C:\\\\Tools 에 두었습니다.')")
         body.append("}")
         body.append("")
+
+    if manual:
+        body.append("# ---------------------------------------------------------------------------")
+        body.append("# 직접 설치 — 바탕 화면의 '직접 설치' 폴더로 복사만 합니다 (사용자가 직접 실행)")
+        body.append("# ---------------------------------------------------------------------------")
+        body.append("$manualDir = Get-ManualInstallDir")
+        body.append("Write-InstallLog ('직접 설치 폴더: ' + $manualDir)")
+        for app in manual:
+            body.append(app_manual_block(app))
 
     body.append("# ---------------------------------------------------------------------------")
     body.append("# 추가 프로그램 (추가설치 폴더 / USB 루트 ExtraApps)")
@@ -1131,17 +1474,21 @@ def build_install_apps_ps1(opts: dict, apps: list[dict]) -> str:
     body.append("# ---------------------------------------------------------------------------")
     body.append("Write-InstallBanner '설치 결과'")
     body.append("$failed = New-Object System.Collections.ArrayList")
+    body.append("$manualDone = New-Object System.Collections.ArrayList")
     body.append("$done = 0")
     body.append("$skipped = 0")
     body.append("foreach ($item in $results) {")
-    body.append("    if ($item.Status -eq 'Installed') { $done = $done + 1; Write-InstallLog ('  ✔ ' + $item.Name) 'Green' }")
+    body.append("    $took = ''")
+    body.append("    if ($item.PSObject.Properties.Name -contains 'Seconds' -and $item.Seconds -ne $null) { $took = ' / ' + [string]$item.Seconds + '초' }")
+    body.append("    if ($item.Status -eq 'Installed') { $done = $done + 1; Write-InstallLog ('  ✔ ' + $item.Name + $took) 'Green' }")
     body.append("    elseif ($item.Status -eq 'Skipped') { $skipped = $skipped + 1; Write-InstallLog ('  - ' + $item.Name + ' (이미 설치됨)') 'DarkGray' }")
-    body.append("    else { [void]$failed.Add($item.Name); Write-InstallLog ('  ✖ ' + $item.Name + ' (' + $item.Detail + ')') 'Yellow' }")
+    body.append("    elseif ($item.Status -eq 'Manual') { [void]$manualDone.Add($item.Name); Write-InstallLog ('  → ' + $item.Name + ' : 직접 설치 폴더에 넣었습니다') 'Cyan' }")
+    body.append("    else { [void]$failed.Add($item.Name); Write-InstallLog ('  ✖ ' + $item.Name + ' (' + $item.Detail + ')' + $took) 'Yellow' }")
     body.append("}")
     body.append("Write-InstallLog ''")
-    body.append("Write-InstallLog ('기본 프로그램: 새로 설치 ' + $done + '개 / 이미 설치 ' + $skipped + '개 / 확인 필요 ' + $failed.Count + '개')")
+    body.append("Write-InstallLog ('기본 프로그램: 새로 설치 ' + $done + '개 / 이미 설치 ' + $skipped + '개 / 직접 설치 ' + $manualDone.Count + '개 / 확인 필요 ' + $failed.Count + '개')")
     body.append("if ($extraSummary -ne $null) {")
-    body.append("    Write-InstallLog ('추가 프로그램: 전체 ' + $extraSummary.Total + '개 / 설치 ' + $extraSummary.Installed + '개 / 실패 ' + $extraSummary.Failed.Count + '개')")
+    body.append("    Write-InstallLog ('추가 프로그램: 전체 ' + $extraSummary.Total + '개 / 설치 ' + $extraSummary.Installed + '개 / 직접 설치 ' + $extraSummary.Manual.Count + '개 / 실패 ' + $extraSummary.Failed.Count + '개')")
     body.append("    foreach ($name in $extraSummary.Failed) { [void]$failed.Add('추가: ' + $name) }")
     body.append("}")
     body.append("")
@@ -1152,17 +1499,20 @@ def build_install_apps_ps1(opts: dict, apps: list[dict]) -> str:
     body.append("")
     body.append("if ($failed.Count -eq 0) {")
     body.append("    Remove-InstallShortcut -LinkName '설치 안 된 프로그램 다시 설치.lnk'")
-    body.append("    Write-InstallLog '설치 파일을 정리합니다 (C:\\Setup\\Apps).' 'Gray'")
+    body.append("    Write-InstallLog '설치 파일을 정리합니다 (C:\\\\Setup\\\\Apps — 직접 설치 폴더는 그대로 둡니다).' 'Gray'")
     body.append("    Start-Sleep -Seconds 3")
     body.append("    Remove-Item -LiteralPath $AppsDir -Recurse -Force -ErrorAction SilentlyContinue")
     body.append("}")
     body.append("else {")
-    body.append("    Write-InstallLog '설치 파일을 지우지 않았습니다. 실패한 항목은 다음 로그온 때 설치 창이 다시 열립니다.' 'Yellow'")
+    body.append("    Write-InstallLog '실패한 설치 파일은 바탕 화면의 직접 설치 폴더로 옮겨 두었습니다.' 'Yellow'")
     body.append("    $shortcut = New-InstallShortcut -LinkName '설치 안 된 프로그램 다시 설치.lnk' `")
     body.append("        -TargetScript (Join-Path $SetupDir 'install_apps.ps1') `")
     body.append("        -Description '자동 설치가 끝나지 않은 프로그램을 다시 설치합니다'")
     body.append("    if ($shortcut) { Write-InstallLog '바탕 화면에 \"설치 안 된 프로그램 다시 설치\" 바로 가기를 만들었습니다.' 'Yellow' }")
     body.append("}")
+    body.append("")
+    body.append("# 직접 설치할 파일이 있으면 탐색기로 열어 준다 (자동 재부팅이면 재부팅 뒤 첫 로그온 때 한 번만)")
+    body.append("Show-ManualInstallFolder -AutoReboot $AutoReboot")
     body.append("")
     body.append("if ($AutoReboot) {")
     body.append("    Write-InstallLog ''")
@@ -1177,7 +1527,6 @@ def build_install_apps_ps1(opts: dict, apps: list[dict]) -> str:
     body.append("")
     return head + "\n".join(body)
 
-
 # ---------------------------------------------------------------------------
 # remove_bloat.ps1 생성
 # ---------------------------------------------------------------------------
@@ -1186,7 +1535,7 @@ BLOAT_HEADER = """# -*- coding: utf-8 -*-
 <#
   remove_bloat.ps1 — 윈도우 기본 앱 정리 (윈도우 커스텀 GUI 빌더가 만들었습니다)
 
-  실행 시점 : 첫 로그온, 프로그램 설치 전 (autounattend.xml FirstLogonCommands 1번)
+  실행 시점 : 첫 로그온, 프로그램 설치 전 (autounattend.xml FirstLogonCommands 2번)
   실행 위치 : C:\\Setup\\remove_bloat.ps1
   로그      : C:\\SetupLogs\\remove_bloat.log
 
@@ -1406,8 +1755,13 @@ def build_remove_bloat_ps1(opts: dict, items: list[dict]) -> str:
 # 빌드 준비 폴더 만들기
 # ---------------------------------------------------------------------------
 
-def apps_for_build(selected_ids: list[str], programs: list[dict]) -> list[dict]:
-    """체크된 프로그램 id → 실제 설치 정보 목록 (순서 유지)"""
+def apps_for_build(selected_ids: list[str], programs: list[dict],
+                   modes=None, args_map=None) -> list[dict]:
+    """체크된 프로그램 id → 실제 설치 정보 목록 (순서 유지)
+
+    modes     : {프로그램 id: 'auto'/'manual'/'copy'}  — 화면에서 고른 설치 방식
+    args_map  : {프로그램 id: '무인 옵션'}            — 화면에서 직접 넣은 옵션
+    """
     by_id = {}
     for p in programs:
         by_id[p["id"]] = p
@@ -1415,7 +1769,17 @@ def apps_for_build(selected_ids: list[str], programs: list[dict]) -> list[dict]:
     for pid in selected_ids:
         app = by_id.get(pid)
         if app and app.get("found") and (app.get("path") or app.get("kind") in ("winget", "download")):
-            chosen.append(app)
+            item = mark_program(dict(app))
+            if modes and pid in modes and modes[pid] in INSTALL_MODES:
+                item["mode"] = modes[pid]
+            if args_map and pid in args_map:
+                item["args"] = args_map[pid]
+            # 방식과 ‘설치 없이 쓰기’ 를 서로 어긋나지 않게 맞춘다
+            if item["mode"] == "copy":
+                item["portable"] = True
+            elif item["mode"] == "manual":
+                item["portable"] = False
+            chosen.append(item)
     return chosen
 
 
@@ -1432,6 +1796,8 @@ def build_manifest(apps: list[dict]) -> dict:
             "is_dir": bool(app.get("is_dir")),
             "portable": bool(app.get("portable")),
             "winget": app.get("kind") == "winget",
+            "mode": app.get("mode") or "auto",
+            "installer": app.get("installer") or "unknown",
         }
         entries.append(entry)
     return {"apps": entries}
@@ -1515,10 +1881,13 @@ def prepare_stage(opts: dict, selected_apps: list[dict], bloat_items: list[dict]
     written["remove_bloat"] = write_text(setup_dir / "remove_bloat.ps1",
                                          build_remove_bloat_ps1(opts, bloat_items), bom=True)
     written["install_config"] = write_text(setup_dir / "install_config.ini", build_install_config(opts))
+    written["network_ini"] = write_text(setup_dir / "network.ini", build_network_ini(opts), bom=False)
+    written["network_sample"] = write_text(stage_dir / NETWORK_INI_SAMPLE_NAME, NETWORK_INI_SAMPLE,
+                                           bom=False)
     written["manifest"] = write_text(stage_dir / "apps_manifest.json",
                                      json.dumps(build_manifest(selected_apps), ensure_ascii=False, indent=2))
     # 공용 라이브러리 (패키지에 들어 있는 파일을 그대로 복사)
-    for name in ("app_lib.ps1", "extra_apps.ps1"):
+    for name in ("app_lib.ps1", "extra_apps.ps1", "set_network.ps1"):
         src = HERE / "setup" / name
         if src.exists():
             shutil.copy2(src, setup_dir / name)

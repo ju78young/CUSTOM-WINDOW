@@ -31,9 +31,10 @@ class TestFiles(unittest.TestCase):
                      "WinBuilder.pyw", "win_builder_core.py", "_build_iso.ps1",
                      "실행.bat", "사용법.txt", "사용_조건_및_면책.txt",
                      "THIRD_PARTY_LICENSES.txt", "README_배포안내.txt",
-                     "후원_QR.png", "아이콘.ico", "아이콘.png", "build_config.ini"):
+                     "후원_QR.png", "아이콘.ico", "아이콘.png", "build_config.ini",
+                     "network.ini.sample"):
             self.assertTrue((PKG / name).is_file(), name)
-        for name in ("setup/app_lib.ps1", "setup/extra_apps.ps1"):
+        for name in ("setup/app_lib.ps1", "setup/extra_apps.ps1", "setup/set_network.ps1"):
             self.assertTrue((PKG / name).is_file(), name)
         for name in ("setup", "프리셋", "추가설치", "tools"):
             self.assertTrue((PKG / name).is_dir(), name)
@@ -46,9 +47,23 @@ class TestFiles(unittest.TestCase):
 
     def test_powershell_files_have_bom(self):
         """한글이 든 .ps1 은 UTF-8 BOM 이 있어야 PowerShell 5.1 이 제대로 읽는다."""
-        for name in ("setup/app_lib.ps1", "setup/extra_apps.ps1", "_build_iso.ps1"):
+        for name in ("setup/app_lib.ps1", "setup/extra_apps.ps1", "setup/set_network.ps1",
+                     "_build_iso.ps1"):
             data = (PKG / name).read_bytes()
             self.assertTrue(data.startswith(b"\xef\xbb\xbf"), name)
+            self.assertIn(b"\r\n", data, name)        # 윈도우 메모장에서도 줄이 붙지 않게
+
+    def test_powershell_syntax(self):
+        """tree-sitter 로 .ps1 문법 검사 (라이브러리가 없으면 건너뜀)"""
+        try:
+            sys.path.insert(0, str(PKG / "tests"))
+            import check_ps
+        except Exception as exc:            # tree_sitter 가 없는 환경
+            self.skipTest("check_ps 를 쓸 수 없습니다: %s" % exc)
+        for name in ("setup/app_lib.ps1", "setup/extra_apps.ps1", "setup/set_network.ps1",
+                     "_build_iso.ps1"):
+            errors = check_ps.check(PKG / name)
+            self.assertEqual(errors, [], name)
 
 
 class TestBuildBat(unittest.TestCase):
