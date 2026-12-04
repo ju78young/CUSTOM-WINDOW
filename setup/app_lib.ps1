@@ -10,6 +10,10 @@
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 
+# winget 확인 결과 (Register-WingetPackage 가 한 번만 확인하도록 기억)
+$script:WingetChecked = $false
+$script:WingetPath = $null
+
 # ---------------------------------------------------------------------------
 # 로그
 # ---------------------------------------------------------------------------
@@ -231,12 +235,23 @@ function Move-FailedInstallerToManual {
 function Show-ManualInstallFolder {
     # "직접 설치" 폴더에 파일이 있으면 탐색기로 연다.
     # 자동 재부팅을 켠 경우에는 재부팅 뒤 첫 로그온 때 한 번만 연다.
+    # 폴더가 없거나 비어 있으면 아무 것도 하지 않는다 (빈 폴더를 만들지 않음).
     param([bool]$AutoReboot = $false)
     try {
-        $dir = Get-ManualInstallDir
-        $files = @(Get-ChildItem -LiteralPath $dir -File -Force -ErrorAction SilentlyContinue |
-            Where-Object { $_.Extension -ieq '.exe' -or $_.Extension -ieq '.msi' })
-        if ($files.Count -eq 0) { return }
+        $dir = ''
+        $files = @()
+        $candidates = @()
+        try { $userDesktop = [System.Environment]::GetFolderPath('Desktop') } catch { $userDesktop = '' }
+        if (-not [string]::IsNullOrWhiteSpace($userDesktop)) { $candidates += (Join-Path $userDesktop '직접 설치') }
+        $candidates += 'C:\Users\Public\Desktop\직접 설치'
+        $candidates += 'C:\Setup\직접 설치'
+        foreach ($c in $candidates) {
+            if (-not (Test-Path -LiteralPath $c)) { continue }
+            $found = @(Get-ChildItem -LiteralPath $c -File -Force -ErrorAction SilentlyContinue |
+                Where-Object { $_.Extension -ieq '.exe' -or $_.Extension -ieq '.msi' })
+            if ($found.Count -gt 0) { $dir = $c; $files = $found; break }
+        }
+        if ([string]::IsNullOrWhiteSpace($dir)) { return }
         Write-InstallLog ('직접 설치할 파일 ' + $files.Count + '개 — ' + $dir) 'Cyan'
         foreach ($f in $files) { Write-InstallLog ('    - ' + $f.Name) }
 
@@ -712,10 +727,17 @@ function Find-Winget {
 function Register-WingetPackage {
     # 첫 로그온 직후에는 winget(Microsoft Store 설치 도우미)이 아직 없을 수 있다.
     # App Installer 패키지 등록을 요청하고, winget 이 생길 때까지 최대 5분 기다린다.
+    # 한 번 확인한 결과는 기억해 두어 앱마다 5분씩 기다리지 않는다.
     param([int]$WaitSeconds = 300)
 
+    if ($script:WingetChecked) { return $script:WingetPath }
+
     $found = Find-Winget
-    if ($found) { return $found }
+    if ($found) {
+        $script:WingetChecked = $true
+        $script:WingetPath = $found
+        return $found
+    }
 
     $deadline = (Get-Date).AddSeconds($WaitSeconds)
     $requested = $false
@@ -732,8 +754,14 @@ function Register-WingetPackage {
         }
         Start-Sleep -Seconds 10
         $found = Find-Winget
-        if ($found) { return $found }
+        if ($found) {
+            $script:WingetChecked = $true
+            $script:WingetPath = $found
+            return $found
+        }
     }
+    $script:WingetChecked = $true
+    $script:WingetPath = $null
     return $null
 }
 
