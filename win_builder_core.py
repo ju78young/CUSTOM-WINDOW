@@ -816,7 +816,6 @@ def mark_program(app: dict) -> dict:
 # 수동 IP (유선 랜 · IPv4) 설정
 # ---------------------------------------------------------------------------
 
-NETWORK_KEYS = ("manual_ip", "ip_address", "subnet_mask", "gateway", "dns_primary", "dns_secondary")
 DEFAULT_SUBNET_MASK = "255.255.255.0"
 
 
