@@ -2770,6 +2770,7 @@ VENTOY_README = """Ventoy USB 에 넣는 방법 (1분)
 3) 설치 후 첫 로그온에 Setup\bootstrap.ps1 이 저절로 실행되어
    네트워크(수동 IP) → 기본 앱 정리 → 프로그램 설치를 합니다.
    (ExtraApps 폴더의 프로그램은 같은 단계에서 함께 설치됩니다.)
+   ** 첫 로그온이 끝날 때까지 USB 를 꽂아 두세요 — 설치 파일을 USB 에서 읽습니다. **
 
 결과 로그: C:\\SetupLogs\\bootstrap.log · install_apps.log
 """

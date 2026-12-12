@@ -2117,6 +2117,7 @@ class WinBuilderApp:
                                                               core.human_size(info["bytes"])))
         self.log("  부팅: USB 로 부팅 → Ventoy 화면에서 ISO 선택 → [Boot in normal mode]")
         self.log("  설치 후 첫 로그온에 프로그램과 IP 설정이 저절로 됩니다.")
+        self.log("  (첫 로그온이 끝날 때까지 USB 를 꽂아 두세요 — 설치 파일을 USB 에서 읽습니다)")
         try:
             if os.name == "nt" and info.get("usb"):
                 os.startfile(str(info["usb"]))  # type: ignore[attr-defined]
@@ -2125,7 +2126,8 @@ class WinBuilderApp:
         messagebox.showinfo("Ventoy USB 완성",
                             "1분 컷 완료!\n\n%s\n파일 %d개 (%s)\n\n"
                             "이제 USB 로 부팅해 윈도우를 설치하면 됩니다.\n"
-                            "Ventoy 화면에서 ISO 를 고르고 [Boot in normal mode]를 누르세요."
+                            "Ventoy 화면에서 ISO 를 고르고 [Boot in normal mode]를 누르세요.\n\n"
+                            "※ 윈도우 설치 뒤 첫 로그온이 끝날 때까지 USB 를 꽂아 두세요."
                             % (info["usb"], len(info["files"]), core.human_size(info["bytes"])))
 
     def _build_worker(self, opts, apps, bloat):
