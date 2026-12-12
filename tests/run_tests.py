@@ -18,9 +18,11 @@ def main(argv):
     online = "--online" in argv
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
-    names = ["test_core_public", "test_gui_standin", "test_build_files"]
+    names = ["test_core_public", "test_gui_standin", "test_v120_features",
+             "test_gui_wizard", "test_build_files"]
     if online:
         names.append("test_github_best_online")
+        names.append("test_v120_online")
     for name in names:
         suite.addTests(loader.loadTestsFromName(name))
     runner = unittest.TextTestRunner(verbosity=2)

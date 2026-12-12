@@ -1,10 +1,11 @@
 # 윈도우 커스텀 빌더 (Win Custom GUI Builder)
 
-**체크만 하면 내 입맛대로 설치되는 윈도우 11 / 10 무인 설치 ISO 제작기** — 무료 배포
+**체크만 하면 내 입맛대로 설치되는 윈도우 11 / 10 무인 설치 제작기** — 무료 배포
 
-원본 윈도우 ISO는 건드리지 않고, 무인 설치 응답 파일(`autounattend.xml`)과 설치 스크립트만 더해
-**새 ISO**를 만들어 줍니다. 체크한 프로그램은 윈도우 설치가 끝나고 처음 로그온할 때 조용히 설치됩니다.
-모든 선택은 화면의 체크박스로 하며, 체크한 것만 ISO에 들어갑니다.
+초보자도 순서대로 따라 하면 되는 **4단계 마법사**로 바뀌었습니다.
+USB 하나만 꽂으면 프로그램이 USB 상태를 스스로 확인하고, **Ventoy USB 1분 컷**으로
+설정과 프로그램만 1분 만에 USB 에 넣을 수 있습니다(전체 ISO 를 만드는 방식도 그대로 있습니다).
+체크한 프로그램은 윈도우 설치가 끝나고 처음 로그온할 때 조용히 설치됩니다.
 
 ![화면 배치 도식](UI_배치도식.png)
 
@@ -12,6 +13,23 @@
 
 ## 주요 기능
 
+- **초보자 4단계 마법사** — `1. 방식·원본` → `2. 프로그램 고르기` → `3. 윈도우·IP 설정` → `4. 요약·제작`.
+  단계마다 “지금 뭘 하면 되는지” 안내 상자와 `[이전 단계] / [다음 단계]` 단추가 있고,
+  위 단계 단추로 아무 단계나 바로 갈 수 있습니다.
+- **⚡ Ventoy USB 1분 컷 (추천)** — Ventoy USB 에 순정 윈도우 ISO 를 한 번 넣어두면,
+  설정·유틸만 1분 만에 USB 에 쏙 넣습니다. USB 를 고르면 ① Ventoy 준비 ② 순정 ISO ③ 준비 완료를
+  프로그램이 스스로 확인해 ✅/⬜ 로 보여 주고, 없으면 [Ventoy 공식 최신판 받아서 실행] ·
+  [윈도우 11 ISO 받기] 단추를 바로 제공합니다.
+- **⭐ 추천 필수 유틸 한 번에 선택 (전부 오픈소스)** — ONLYOFFICE · Notepad++ · VLC · ImageGlass ·
+  7-Zip · PowerToys · LocalSend 를 한 번에 체크합니다. 역할이 겹치는 앱(7-Zip ↔ NanaZip,
+  VLC ↔ 팟플레이어, ONLYOFFICE ↔ LibreOffice, PDF Arranger ↔ PDFsam, GIMP ↔ Pinta)은 하나만 고르도록 안내합니다.
+- **중복 자동 방지** — `추가설치` 폴더에 이미 같은 앱이 있으면 목록에서 “✅ 추가설치 폴더에 이미 있음”으로
+  표시하고 내려받기·선택에서 중복으로 넣지 않습니다.
+- **프로그램 분류** — 문서·오피스 / 미디어 / 사진 편집 / 최적화·유틸 / 클라우드·기타 로 묶어 보여 주고,
+  오픈소스·프리웨어·스토어 배지를 붙입니다. PDF 합치기·나누기(PDF Arranger · PDFsam Basic),
+  LibreOffice, GIMP, Pinta, BleachBit 도 골라 설치할 수 있습니다(모두 오픈소스).
+- **병렬 내려받기** — 여러 유틸을 동시에(최대 4개) 받고, 이미 받은 파일은 0초에 재사용합니다.
+- **빠른 제작** — ISO 내용 복사는 `robocopy /E /MT:16`, `oscdimg` 는 중복 파일 검사(`-o`)를 빼서 빨라졌습니다.
 - **체크박스 GUI** — 윈도우 판(Pro/Home), 계정 이름, 컴퓨터 이름, 파티션 방식을 창에서 고릅니다.
 - **프로그램 골라 담기** — 폴더에 있는 `.exe` / `.msi`를 자동으로 찾아 목록에 올리고, 체크한 것만 자동 설치합니다.
 - **오픈소스·프리웨어 유틸 내려받기** — 7-Zip, Notepad++, VLC, HandBrake, ImageGlass, KeePassXC,
@@ -43,22 +61,40 @@
 **설치형 — 권장**
 
 1. **내려받기** — [Releases](https://github.com/ju78young/CUSTOM-WINDOW/releases/latest)에서
-   `WinCustomBuilder-Setup-v1.1.0.exe`를 받아 더블클릭합니다.
+   `WinCustomBuilder-Setup-v1.2.0.exe`를 받아 더블클릭합니다.
    파이썬이 없어도 창이 바로 뜹니다(파이썬 3.12 + tkinter가 함께 설치됩니다).
    내 계정 폴더(`%LOCALAPPDATA%\WinCustomBuilder`)에 설치되며 설치에 관리자 권한은 필요 없습니다.
    바탕화면·시작 메뉴 바로가기와 제거 프로그램(Windows 설정 → 앱)이 함께 만들어집니다.
 2. **실행** — 바탕화면의 **윈도우 커스텀 빌더** 아이콘을 누르고, 관리자 권한을 묻으면 **[예]**.
    (ISO 제작에 필요한 권한이라 열 때 한 번 묻습니다. [아니오]를 눌러도 창은 열립니다.)
-3. **원본 ISO 넣기** — 마이크로소프트 공식 페이지에서 받은 윈도우 11/10 ISO를 설치 폴더(또는 그 위 폴더)에 둡니다.
-   창의 `[Windows 11]` / `[Windows 10]` 버튼이 공식 다운로드 페이지를 열어 줍니다.
-4. **고르기** — 판·계정·프로그램·정리할 기본 앱을 체크합니다.
-5. **제작** — `▶ 커스텀 ISO 제작 시작`을 누릅니다. 진행률과 로그가 오른쪽에 표시됩니다.
-6. **USB 만들기** — 완성된 ISO를 Rufus나 [Ventoy](https://www.ventoy.net)로 USB에 넣고 부팅합니다.
+3. **1단계 (방식·원본)** — USB(16GB 이상)를 꽂고 `⚡ Ventoy USB 1분 컷 (추천)`을 고른 뒤 USB 를 선택합니다.
+   ① Ventoy 준비(없으면 [Ventoy 공식 최신판 받아서 실행]) ② 순정 윈도우 ISO(없으면 [윈도우 11 ISO 받기])
+   ③ 준비 완료가 모두 ✅ 가 되면 `[다음 단계]`. 전체 ISO 를 만들려면 `💿 전체 커스텀 ISO 만들기`를 고르고 원본 ISO 를 선택합니다.
+4. **2단계 (프로그램 고르기)** — 처음이면 `[⭐ 추천 필수 유틸 한 번에 선택]`만 누르면 됩니다(전부 오픈소스).
+   더 넣고 싶으면 분류별 목록에서 체크합니다. 회사 프로그램은 `[추가설치 폴더 열기]`에 넣으면 목록에 나타납니다.
+5. **3단계 (윈도우·IP 설정)** — 판·계정·정리할 기본 앱을 확인하고, 필요하면 수동 IP 를 켭니다.
+6. **4단계 (요약·제작)** — 요약을 보고 `[🚀 제작 시작]`. Ventoy 방식은 1분 안에 USB 에 들어가고,
+   전체 ISO 방식은 ISO 파일이 만들어집니다.
 
-**무설치(소스 판)** — 설치 없이 쓰려면 `WinCustomBuilder-v1.1.0.zip`을 받아 압축을 풀고
+**무설치(소스 판)** — 설치 없이 쓰려면 `WinCustomBuilder-v1.2.0.zip`을 받아 압축을 풀고
 `실행.bat`을 더블클릭합니다(파이썬이 없으면 자동 설치).
 
 > Ventoy를 쓸 때는 부팅 메뉴에서 `Boot in normal mode`를 고르세요. 그래야 `autounattend.xml`이 정상 동작합니다.
+
+### Ventoy USB 1분 컷이 하는 일
+
+```
+USB 맨 위에 이런 것만 넣습니다 (30초~1분)
+  autounattend.xml      무인 설치 응답 파일 (첫 로그온에 USB 의 Setup\bootstrap.ps1 실행)
+  ventoy\ventoy.json    auto_install 플러그인 — 지정한 순정 ISO 와 autounattend.xml 연결
+                        (이미 ventoy.json 이 있으면 다른 설정은 보존하고 합칩니다)
+  ventoy\autounattend.xml
+  Setup\                install_apps.ps1 · remove_bloat.ps1 · set_network.ps1 · bootstrap.ps1
+  ExtraApps\            고른 유틸 설치 파일
+  network.ini           수동 IP 값 (USB 루트 파일이 가장 먼저 읽힙니다)
+```
+윈도우 설치 후 첫 로그온에 `bootstrap.ps1` 이 USB 를 찾아 `C:\Setup` 으로 복사한 뒤
+네트워크 → 기본 앱 정리 → 프로그램 설치를 차례로 실행합니다. 로그는 `C:\SetupLogs\` 에 남습니다.
 
 ### 준비물
 
@@ -76,7 +112,7 @@
 리눅스·윈도우 어디서든 만들 수 있습니다 (NSIS 3.11 + 윈도우용 파이썬 3.12를 묶음).
 
 ```bash
-python3 build_setup.py             # dist/WinCustomBuilder-Setup-v1.1.0.exe
+python3 build_setup.py             # dist/WinCustomBuilder-Setup-v1.2.0.exe
 python3 build_setup.py --stage only   # 묶을 내용만 만들고 멈춤
 python3 build_setup.py --verify       # 만든 Setup.exe 안을 다시 열어 구성 검사
 ```
@@ -95,6 +131,19 @@ python3 build_setup.py --verify       # 만든 Setup.exe 안을 다시 열어 �
 
 결과물은 `dist\WinCustomBuilder\WinCustomBuilder.exe` (관리자 권한 요청, 아이콘 포함)이며,
 `build_exe.bat`이 `build_check.py`로 빠진 파일이 없는지 자동 점검합니다.
+
+## 오픈소스 프로그램 목록 (분류별)
+
+| 분류 | 프로그램 |
+| --- | --- |
+| 문서·오피스 | ONLYOFFICE Desktop Editors(AGPL-3.0), LibreOffice(MPL-2.0), Notepad++(GPL-3.0), PDF Arranger(GPL-3.0), PDFsam Basic(AGPL-3.0) |
+| 미디어 | VLC(GPL-2.0), HandBrake(GPL-2.0), ShareX(GPL-3.0), EarTrumpet(MIT · Store) · 프리웨어: 팟플레이어 |
+| 사진 편집 | ImageGlass(GPL-3.0), GIMP(GPL-3.0), Pinta(MIT) |
+| 최적화·유틸 | 7-Zip(LGPL-2.1), PowerToys(MIT), LocalSend(MIT), Flow Launcher(MIT), QuickLook(GPL-3.0), UniGetUI(MIT), NanaZip(MIT · Store), KeePassXC(GPL), Rufus(GPL-3.0), BleachBit(GPL-3.0) · 프리웨어: Everything |
+| 클라우드·기타 | iCloud(Store) · 프리웨어: Google Drive |
+
+`⭐ 추천 필수 유틸 한 번에 선택` 은 위 가운데 **오픈소스 7종**(ONLYOFFICE · Notepad++ · VLC · ImageGlass ·
+7-Zip · PowerToys · LocalSend)만 고릅니다. 프리웨어는 목록에 `프리웨어` 배지로 표시되고 추천에는 들어가지 않습니다.
 
 ## GitHub 베스트 오픈소스 8종
 
@@ -142,7 +191,7 @@ UI_배치도식.png             화면 배치 도식
 ## 개발자용 — 테스트
 
 ```bash
-python3 tests/run_tests.py             # 엔진·화면(대역)·빌드 파일·문서 검사 114개
+python3 tests/run_tests.py             # 엔진·화면(대역)·마법사·Ventoy·문서 검사 171개
 python3 tests/run_tests.py --online    # 내려받기 주소까지 실제 확인 (인터넷 필요)
 python3 tests/make_ui_diagram.py       # UI_배치도식.png 다시 그리기 (matplotlib)
 python3 tests/make_icon.py             # 아이콘.ico / 아이콘.png 다시 만들기 (Pillow)

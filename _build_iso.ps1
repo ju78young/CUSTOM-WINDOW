@@ -331,8 +331,8 @@ try {
 
     $srcRoot = $driveLetter + ':\'
     Write-Log ('마운트됨: ' + $srcRoot) 'Green'
-    Write-Log 'ISO 내용을 복사합니다 (10~20분 걸릴 수 있습니다).'
-    $rc = Start-Process -FilePath 'robocopy.exe' -ArgumentList @($srcRoot, $workDir, '/E', '/COPY:DAT', '/R:1', '/W:1', '/MT:8', '/NFL', '/NDL', '/NJH', '/NJS') -Wait -PassThru -NoNewWindow
+    Write-Log 'ISO 내용을 병렬(robocopy /MT:16)로 복사합니다.'
+    $rc = Start-Process -FilePath 'robocopy.exe' -ArgumentList @($srcRoot, $workDir, '/E', '/COPY:DAT', '/R:1', '/W:1', '/MT:16', '/NFL', '/NDL', '/NJH', '/NJS') -Wait -PassThru -NoNewWindow
     Write-Log ('robocopy 종료 코드: ' + $rc.ExitCode)
     if ($rc.ExitCode -ge 8) { Stop-Build ('ISO 내용 복사에 실패했습니다 (robocopy ' + $rc.ExitCode + ').') }
     Start-Process -FilePath 'attrib.exe' -ArgumentList @('-R', '-S', '-H', (Join-Path $workDir '*.*'), '/S', '/D') -Wait -NoNewWindow | Out-Null
@@ -435,7 +435,7 @@ try {
         }
         if ($app.is_dir -or $sourceItem.PSIsContainer) {
             $dest = Join-Path $appsTarget ([string]$app.target)
-            $drc = Start-Process -FilePath 'robocopy.exe' -ArgumentList @($sourceItem.FullName, $dest, '/E', '/R:1', '/W:1', '/MT:8', '/NFL', '/NDL', '/NJH', '/NJS') -Wait -PassThru -NoNewWindow
+            $drc = Start-Process -FilePath 'robocopy.exe' -ArgumentList @($sourceItem.FullName, $dest, '/E', '/R:1', '/W:1', '/MT:16', '/NFL', '/NDL', '/NJH', '/NJS') -Wait -PassThru -NoNewWindow
             if ($drc.ExitCode -ge 8) { Write-Log ('  [실패] ' + $app.name + ' 폴더 복사 (robocopy ' + $drc.ExitCode + ')') 'Yellow' }
             else { Write-Log ('  [복사] ' + $app.name + ' 폴더 → Apps\' + $app.target) 'Green' }
             continue
@@ -494,9 +494,9 @@ try {
     else {
         $bootData = '-bootdata:1#pEF,e,b{0}' -f $bootUefi
     }
-    $oscdimgArgs = @('-m', '-o', '-u2', '-udfver102', $bootData, ('-l' + $isoLabel), ('"{0}"' -f $workDir), ('"{0}"' -f $outIso))
+    $oscdimgArgs = @('-m', '-u2', '-udfver102', $bootData, ('-l' + $isoLabel), ('"{0}"' -f $workDir), ('"{0}"' -f $outIso))
 
-    Write-Log 'oscdimg 를 실행합니다 (10~25분 걸릴 수 있습니다).'
+    Write-Log 'oscdimg 를 실행합니다 (중복 파일 검사 생략 · 빠른 모드).'
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $oprocs = Start-Process -FilePath $oscdimg -ArgumentList $oscdimgArgs -Wait -PassThru -NoNewWindow
     $sw.Stop()

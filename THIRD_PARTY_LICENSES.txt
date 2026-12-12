@@ -1,6 +1,6 @@
 ﻿윈도우 커스텀 빌더 — 함께 쓰이는 프로그램들의 라이선스 고지
 ============================================================
-제작자: 장주영 (Jang Juyoung) · 최종 갱신: 2026-11-28
+제작자: 장주영 (Jang Juyoung) · 최종 갱신: 2026-12-12 (WinCustomBuilder v1.2.0)
 
 이 프로그램(Win_Custom_GUI_Builder)은 순수 파이썬 + tkinter 로 만든 자체 프로그램이며,
 아래 프로그램들의 '설치 파일을 내려받아 설치해 주는 기능'만 제공합니다.
@@ -33,6 +33,28 @@
     설치할 때 winget(Microsoft Store 설치 도우미)으로 받습니다.
 
 
+2-1. '⭐ 추천 필수 유틸 한 번에 선택' 에 들어가는 프로그램 (전부 오픈소스)
+---------------------------------------------------------------------
+  · ONLYOFFICE Desktop Editors  AGPL-3.0
+  · Notepad++                   GPL-3.0
+  · VLC 미디어 플레이어          GPL-2.0
+  · ImageGlass                  GPL-3.0
+  · 7-Zip                       LGPL-2.1 (+ unRAR 제한)
+  · Microsoft PowerToys         MIT License
+  · LocalSend                   MIT License
+  ※ 추천 목록에는 프리웨어(팟플레이어·Everything·Google Drive)를 넣지 않습니다.
+  ※ 두 프로그램이 같은 역할이면(7-Zip ↔ NanaZip, VLC ↔ 팟플레이어,
+     ONLYOFFICE ↔ LibreOffice, PDF Arranger ↔ PDFsam, GIMP ↔ Pinta) 하나만 고르도록 안내합니다.
+
+
+2-2. Ventoy (부팅 USB 도구)
+---------------------------------------------------------------------
+  · Ventoy               GPL-3.0            www.ventoy.net · github.com/ventoy/Ventoy
+    [⚡ Ventoy USB 1분 컷] 화면의 [Ventoy 공식 최신판 받아서 실행] 은 위 저장소의
+    최신 Windows ZIP(ventoy-*-windows.zip)을 내려받아 풀고 Ventoy2Disk.exe 를 실행합니다.
+    이 프로그램은 Ventoy 를 함께 배포하지 않고, 사용자의 PC 에서 공식 배포판을 받습니다.
+
+
 3. '오픈소스·프리웨어 유틸 내려받기' 목록
 ---------------------------------------------------------------------
   오픈소스
@@ -44,6 +66,12 @@
   · KeePassXC            GPL-2.0 / GPL-3.0          keepassxc.org
   · ONLYOFFICE Desktop   AGPL-3.0                   onlyoffice.com
   · Rufus                GPL-3.0                    rufus.ie
+  · LibreOffice          MPL-2.0                    documentfoundation.org  (문서·오피스)
+  · PDF Arranger         GPL-3.0                    github.com/pdfarranger/pdfarranger  (PDF 합치기·나누기)
+  · PDFsam Basic         AGPL-3.0                   github.com/torakiki/pdfsam          (PDF 병합·분할)
+  · GIMP                 GPL-3.0                    gimp.org                            (사진 편집)
+  · Pinta                MIT License                github.com/PintaProject/Pinta       (가벼운 사진 편집)
+  · BleachBit            GPL-3.0                    bleachbit.org                       (캐시·임시 파일 정리)
 
   프리웨어 (무료지만 오픈소스는 아님 — 기업 사용 조건을 확인하세요)
   · 팟플레이어            프리웨어 (개인 무료, 기업용은 별도 확인)  potplayer.daum.net

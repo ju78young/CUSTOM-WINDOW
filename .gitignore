@@ -29,3 +29,9 @@ Thumbs.db
 desktop.ini
 .idea/
 .vscode/
+
+# Ventoy 1분컷 준비 폴더
+Ventoy준비/
+
+# Xvfb 스크린샷 검사 결과 (그림은 저장소에 올린다)
+screenshots/layout_check.json

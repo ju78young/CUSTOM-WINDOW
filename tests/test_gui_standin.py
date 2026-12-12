@@ -11,6 +11,7 @@ import importlib.util
 import json
 import shutil
 import sys
+import tempfile
 import unittest
 import unittest.mock as mock
 import xml.etree.ElementTree as ET
@@ -55,10 +56,17 @@ class GuiTest(unittest.TestCase):
     def setUp(self):
         mb.CALLS.clear()
         mb.ANSWERS.update({"askokcancel": True, "askyesno": True})
+        self.extra = Path(tempfile.mkdtemp())          # 실제 추가설치 폴더 대신 임시 폴더
+        self._patch = mock.patch.object(gui.core, "extra_dir", lambda: self.extra)
+        self._patch.start()
         self.root = tk.Tk()
         self.app = gui.WinBuilderApp(self.root)
+        # 기본값은 Ventoy(추천) — ISO 쪽 기능을 시험하는 예전 시험은 ISO 방식으로 바꿔 둔다
+        self.app.set_mode("iso")
 
     def tearDown(self):
+        self._patch.stop()
+        shutil.rmtree(self.extra, ignore_errors=True)
         for p in core.preset_dir().glob("테스트_*.json"):
             p.unlink(missing_ok=True)
         shutil.rmtree(PKG / core.STAGE_DIR_NAME, ignore_errors=True)
@@ -419,6 +427,7 @@ class GuiTest(unittest.TestCase):
         self._make_iso()
         with mock.patch.object(gui.os, "name", "nt"), \
                 mock.patch.object(gui.core, "is_admin", return_value=True), \
+                mock.patch.object(gui.core, "download_utilities", lambda *a, **k: {}), \
                 mock.patch.object(gui.subprocess, "Popen", side_effect=OSError("테스트")):
             self.app.start_build()
             for _ in range(50):

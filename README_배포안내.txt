@@ -13,7 +13,7 @@
 
 ■ 설치형(Setup.exe) 만들기 — 리눅스·윈도우 어디서든
   python3 build_setup.py
-     → dist\WinCustomBuilder-Setup-v1.1.0.exe  (약 15MB)
+     → dist\WinCustomBuilder-Setup-v1.2.0.exe  (약 15MB)
   · 윈도우용 파이썬 3.12(tkinter·tcl/tk 포함)를 함께 넣어, 파이썬이 없는 PC 에서도
     창이 바로 뜨게 만듑니다. (윈도우 embeddable 파이썬에는 tkinter 가 없어 안 됩니다)
   · 설치 위치는 내 계정 폴더(%LOCALAPPDATA%\WinCustomBuilder), 설치에 관리자 권한 불필요.

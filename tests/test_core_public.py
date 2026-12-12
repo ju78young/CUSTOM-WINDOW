@@ -414,7 +414,10 @@ class TestGithubBest(unittest.TestCase):
         self.assertEqual(core.find_winget_fallback("powertoys")["winget_id"], "Microsoft.PowerToys")
         self.assertEqual(core.find_winget_fallback("eartrumpet")["winget_id"],
                          "File-New-Project.EarTrumpet")
-        self.assertIsNone(core.find_winget_fallback("7zip"))     # GitHub 베스트가 아니면 없음
+        self.assertEqual(core.find_winget_fallback("7zip")["winget_id"], "7zip.7zip")
+        self.assertEqual(core.find_winget_fallback("libreoffice")["winget_id"],
+                         "TheDocumentFoundation.LibreOffice")
+        self.assertIsNone(core.find_winget_fallback("없는프로그램"))
         ps = core.build_install_apps_ps1(opts(), [fb])
         self.assertIn("Invoke-WingetInstall -Name 'Microsoft PowerToys' -Id 'Microsoft.PowerToys'", ps)
 

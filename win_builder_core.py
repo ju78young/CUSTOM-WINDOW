@@ -29,7 +29,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-VERSION = "2.1"
+VERSION = "2.2"
 CREDIT = "제작자 Jang Juyoung"
 APP_NAME = "WinCustomBuilder"
 
@@ -47,6 +47,62 @@ INSTALLER_KIND_LABELS = {
     "unknown": "알 수 없음",
 }
 NETWORK_INI_SAMPLE_NAME = "network.ini.sample"
+
+# ---------------------------------------------------------------------------
+# 프로그램 분류 — 초보자가 ‘무슨 프로그램인지’ 한눈에 알 수 있게 묶는다
+# ---------------------------------------------------------------------------
+
+CATEGORY_ORDER = ["문서·오피스", "미디어", "사진 편집", "최적화·유틸", "클라우드·기타"]
+CATEGORY_HINTS = {
+    "문서·오피스": "문서 작성·PDF 합치기/나누기·오피스",
+    "미디어": "동영상·음악 재생과 변환",
+    "사진 편집": "사진 보기·편집",
+    "최적화·유틸": "압축·검색·정리·파일 전송",
+    "클라우드·기타": "클라우드 저장소 등",
+}
+CATEGORY_DEFAULT = "최적화·유틸"
+
+# 프로그램마다 (분류, 역할). 역할(role)이 같으면 하는 일이 겹치는 프로그램이다.
+PROGRAM_META = {
+    "7zip": ("최적화·유틸", "archive"),
+    "notepadpp": ("문서·오피스", "text"),
+    "vlc": ("미디어", "player"),
+    "handbrake": ("미디어", "convert"),
+    "imageglass": ("사진 편집", "viewer"),
+    "keepassxc": ("최적화·유틸", "security"),
+    "onlyoffice": ("문서·오피스", "office"),
+    "rufus": ("최적화·유틸", "usb"),
+    "potplayer": ("미디어", "player"),
+    "everything": ("최적화·유틸", "search"),
+    "googledrive": ("클라우드·기타", "cloud"),
+    "libreoffice": ("문서·오피스", "office"),
+    "pdfarranger": ("문서·오피스", "pdf"),
+    "pdfsam": ("문서·오피스", "pdf"),
+    "gimp": ("사진 편집", "photo"),
+    "pinta": ("사진 편집", "photo"),
+    "bleachbit": ("최적화·유틸", "cleanup"),
+    "powertoys": ("최적화·유틸", "tweak"),
+    "localsend": ("최적화·유틸", "transfer"),
+    "sharex": ("미디어", "capture"),
+    "flowlauncher": ("최적화·유틸", "search"),
+    "quicklook": ("최적화·유틸", "preview"),
+    "unigetui": ("최적화·유틸", "store"),
+    "eartrumpet": ("미디어", "audio"),
+    "nanazip": ("최적화·유틸", "archive"),
+}
+
+# 역할 이름 (안내 문구에 쓴다)
+ROLE_LABELS = {
+    "archive": "압축 프로그램", "office": "오피스", "player": "동영상 재생",
+    "pdf": "PDF 편집", "photo": "사진 편집", "search": "파일 검색",
+    "text": "문서 편집", "viewer": "이미지 보기", "convert": "동영상 변환",
+    "capture": "화면 캡처", "transfer": "파일 전송", "cleanup": "정리·최적화",
+    "tweak": "윈도우 설정 도구", "security": "비밀번호 관리", "usb": "부팅 USB",
+    "cloud": "클라우드", "preview": "미리보기", "store": "앱 관리", "audio": "소리 조절",
+}
+
+# ⭐ 추천 필수 유틸 — 전부 오픈소스(open=True)만. 무겁지 않은 핵심 조합.
+RECOMMENDED_IDS = ["onlyoffice", "notepadpp", "vlc", "imageglass", "7zip", "powertoys", "localsend"]
 
 # ---------------------------------------------------------------------------
 # 후원 (프로그램은 무료 배포 — 후원은 자발적)
@@ -188,42 +244,74 @@ UA = "WinCustomGUIBuilder/1.0 (+Windows ISO builder)"
 
 DOWNLOADS = [
     {"id": "7zip", "name": "7-Zip", "license": "LGPL-2.1", "open": True, "default_on": True,
-     "desc": "압축 풀기·만들기 (가장 가볍고 빠름)", "args": "/S", "size_hint": 1700000,
+     "desc": "압축 풀기·만들기 (가장 가볍고 빠름)", "args": "/S", "size_hint": 1700000, "winget_id": "7zip.7zip",
      "src": {"type": "github", "repo": "ip7z/7zip", "asset": r"^7z\d+-x64\.exe$"}},
     {"id": "notepadpp", "name": "Notepad++", "license": "GPL-3.0", "open": True, "default_on": True,
-     "desc": "가볍고 강력한 문서·코드 편집기", "args": "/S", "size_hint": 7048536,
+     "desc": "가볍고 강력한 문서·코드 편집기", "args": "/S", "size_hint": 7048536, "winget_id": "Notepad++.Notepad++",
      "src": {"type": "github", "repo": "notepad-plus-plus/notepad-plus-plus", "asset": r"^npp\..*\.Installer\.x64\.exe$"}},
     {"id": "vlc", "name": "VLC 미디어 플레이어", "license": "GPL-2.0", "open": True, "default_on": True,
-     "desc": "거의 모든 동영상·음악 재생", "args": "/S", "size_hint": 46269360,
+     "desc": "거의 모든 동영상·음악 재생", "args": "/S", "size_hint": 46269360, "winget_id": "VideoLAN.VLC",
      "src": {"type": "html", "page": "https://get.videolan.org/vlc/last/win64/",
              "pattern": r"vlc-[\d.]+-win64\.exe", "base": "https://get.videolan.org/vlc/last/win64/"}},
     {"id": "handbrake", "name": "HandBrake", "license": "GPL-2.0", "open": True, "default_on": False,
-     "desc": "동영상 용량 줄이기·변환", "args": "/S", "size_hint": 25331264,
+     "desc": "동영상 용량 줄이기·변환", "args": "/S", "size_hint": 25331264, "winget_id": "HandBrake.HandBrake",
      "src": {"type": "github", "repo": "HandBrake/HandBrake", "asset": r"^HandBrake-.*-x86_64-Win_GUI\.exe$"}},
     {"id": "imageglass", "name": "ImageGlass", "license": "GPL-3.0", "open": True, "default_on": True,
-     "desc": "빠른 이미지 뷰어 (사진 넘겨 보기)", "args": "/qn /norestart", "size_hint": 35405824,
+     "desc": "빠른 이미지 뷰어 (사진 넘겨 보기)", "args": "/qn /norestart", "size_hint": 35405824, "winget_id": "DuongDieuPhap.ImageGlass",
      "src": {"type": "github", "repo": "d2phap/ImageGlass", "asset": r"^ImageGlass_[\d.]+_win-x64\.msi$"}},
     {"id": "keepassxc", "name": "KeePassXC", "license": "GPL-2.0/3.0", "open": True, "default_on": False,
-     "desc": "오프라인 비밀번호 금고", "args": "/qn /norestart", "size_hint": 69419008,
+     "desc": "오프라인 비밀번호 금고", "args": "/qn /norestart", "size_hint": 69419008, "winget_id": "KeePassXCTeam.KeePassXC",
      "src": {"type": "github", "repo": "keepassxreboot/keepassxc", "asset": r"^KeePassXC-.*-x64\.msi$"}},
     {"id": "onlyoffice", "name": "ONLYOFFICE Desktop Editors", "license": "AGPL-3.0", "open": True, "default_on": True,
-     "desc": "오픈소스 오피스 (엑셀·워드·PPT 호환)", "args": "/VERYSILENT /NORESTART", "size_hint": 299860896,
+     "desc": "오픈소스 오피스 (엑셀·워드·PPT 호환)", "args": "/VERYSILENT /NORESTART", "size_hint": 299860896, "winget_id": "ONLYOFFICE.DesktopEditors",
      "src": {"type": "github", "repo": "ONLYOFFICE/DesktopEditors", "asset": r"^DesktopEditors_x64\.exe$"}},
     {"id": "rufus", "name": "Rufus", "license": "GPL-3.0", "open": True, "default_on": False, "portable": True,
-     "desc": "부팅 USB 만들기 (설치 없이 C:\\Tools에 복사)", "args": "", "size_hint": 1985016,
+     "desc": "부팅 USB 만들기 (설치 없이 C:\\Tools에 복사)", "args": "", "size_hint": 1985016, "winget_id": "Rufus.Rufus",
      "src": {"type": "github", "repo": "pbatard/rufus", "asset": r"^rufus-[\d.]+\.exe$"}},
     {"id": "potplayer", "name": "팟플레이어 64비트", "license": "프리웨어 (개인 무료 · 기업용 별도 확인)", "open": False,
-     "default_on": True, "desc": "가볍고 자막 잘 되는 동영상 재생기 (오픈소스 아님)", "args": "/S", "size_hint": 51257600,
+     "default_on": False, "desc": "가볍고 자막 잘 되는 동영상 재생기 (오픈소스 아님)", "args": "/S", "size_hint": 51257600, "winget_id": "Daum.PotPlayer",
      "src": {"type": "static", "url": "https://t1.daumcdn.net/potplayer/PotPlayer/Version/Latest/PotPlayerSetup64.exe",
              "filename": "PotPlayerSetup64.exe"}},
-    {"id": "everything", "name": "Everything", "license": "프리웨어 (개인·기업 무료)", "open": False, "default_on": True,
-     "desc": "파일 이름 초고속 검색 (수십만 개도 즉시)", "args": "/S", "size_hint": 1998736,
+    {"id": "everything", "name": "Everything", "license": "프리웨어 (개인·기업 무료)", "open": False, "default_on": False,
+     "desc": "파일 이름 초고속 검색 (수십만 개도 즉시)", "args": "/S", "size_hint": 1998736, "winget_id": "voidtools.Everything",
      "src": {"type": "html", "page": "https://www.voidtools.com/downloads/",
              "pattern": r"Everything-1\.4\.[\d.]+\.x64-Setup\.exe", "base": "https://www.voidtools.com/"}},
     {"id": "googledrive", "name": "Google Drive", "license": "무료 공식 앱 (Google)", "open": False, "default_on": False,
-     "desc": "내 드라이브·공유 드라이브를 탐색기에서 (클라우드)", "args": "--silent --desktop_shortcut", "size_hint": 280797848,
+     "desc": "내 드라이브·공유 드라이브를 탐색기에서 (클라우드)", "args": "--silent --desktop_shortcut", "size_hint": 280797848, "winget_id": "Google.GoogleDrive",
      "src": {"type": "static", "url": "https://dl.google.com/drive-file-stream/GoogleDriveSetup.exe",
              "filename": "GoogleDriveSetup.exe"}},
+    # ---- 문서·오피스 (오픈소스) ----
+    {"id": "libreoffice", "name": "LibreOffice", "license": "MPL-2.0", "open": True, "default_on": False,
+     "desc": "오픈소스 오피스 (워드·엑셀·PPT 호환, 문서 표준 ODF)", "args": "/qn /norestart",
+     "size_hint": 360000000, "glob": "LibreOffice_*_Win_x86-64.msi", "winget_id": "TheDocumentFoundation.LibreOffice",
+     "src": {"type": "libreoffice"}},
+    {"id": "pdfarranger", "name": "PDF Arranger", "license": "GPL-3.0", "open": True, "default_on": False,
+     "desc": "PDF 합치기·나누기·페이지 순서 바꾸기·자르기", "args": "/qn /norestart",
+     "size_hint": 63311360, "glob": "pdfarranger-*-windows-installer.msi", "winget_id": "PDFArranger.PDFArranger",
+     "src": {"type": "github", "repo": "pdfarranger/pdfarranger",
+             "asset": r"^pdfarranger-[\d.]+-windows-installer\.msi$"}},
+    {"id": "pdfsam", "name": "PDFsam Basic", "license": "AGPL-3.0", "open": True, "default_on": False,
+     "desc": "PDF 병합·분할·회전·페이지 추출", "args": "/qn /norestart",
+     "size_hint": 99000000, "glob": "pdfsam-basic-*-windows-x64.msi", "winget_id": "PDFsam.PDFsam",
+     "src": {"type": "github", "repo": "torakiki/pdfsam",
+             "asset": r"^pdfsam-basic-[\d.]+-windows-x64\.msi$"}},
+    # ---- 사진 편집 (오픈소스) ----
+    {"id": "gimp", "name": "GIMP", "license": "GPL-3.0", "open": True, "default_on": False,
+     "desc": "포토샵 대신 쓰는 본격 사진 편집 (레이어·필터)", "args": "/VERYSILENT /NORESTART",
+     "size_hint": 320000000, "glob": "gimp-*-setup*.exe", "winget_id": "GIMP.GIMP.3",
+     "src": {"type": "html", "page": "https://download.gimp.org/gimp/v3.0/windows/",
+             "pattern": r"gimp-[\d.]+-setup(?:-\d+)?\.exe",
+             "base": "https://download.gimp.org/gimp/v3.0/windows/"}},
+    {"id": "pinta", "name": "Pinta", "license": "MIT", "open": True, "default_on": False,
+     "desc": "가볍게 쓰는 사진 편집·그림 (Paint.NET 대안)", "args": "/S",
+     "size_hint": 60723896, "glob": "Pinta-x86_64.exe", "winget_id": "Pinta.Pinta",
+     "src": {"type": "github", "repo": "PintaProject/Pinta", "asset": r"^Pinta-x86_64\.exe$"}},
+    # ---- 최적화·정리 (오픈소스) ----
+    {"id": "bleachbit", "name": "BleachBit", "license": "GPL-3.0", "open": True, "default_on": False,
+     "desc": "불필요한 캐시·임시 파일 정리 (디스크 최적화)", "args": "/S",
+     "size_hint": 15140856, "glob": "BleachBit-*-setup.exe", "winget_id": "BleachBit.BleachBit",
+     "src": {"type": "github", "repo": "bleachbit/bleachbit",
+             "asset": r"^BleachBit-[\d.]+-setup\.exe$"}},
 ]
 
 # 설치할 때 인터넷에서 최신판을 받아 설치하는 앱 (내려받기 파일 없음)
@@ -246,6 +334,8 @@ DL_FILE_GLOB = {
 }
 for _item in DOWNLOADS:
     _item.setdefault("glob", DL_FILE_GLOB.get(_item["id"], ""))
+    _item.setdefault("category", PROGRAM_META.get(_item["id"], (CATEGORY_DEFAULT, ""))[0])
+    _item.setdefault("role", PROGRAM_META.get(_item["id"], (CATEGORY_DEFAULT, ""))[1])
 
 
 # ---------------------------------------------------------------------------
@@ -309,6 +399,11 @@ GITHUB_BEST = [
      "winget_id": "M2Team.NanaZip", "winget_source": "winget", "size_hint": 12293079},
 ]
 
+# GitHub 베스트에도 분류·역할을 붙인다 (화면에서 분류별로 보여 주기 위해)
+for _item in GITHUB_BEST:
+    _item.setdefault("category", PROGRAM_META.get(_item["id"], (CATEGORY_DEFAULT, ""))[0])
+    _item.setdefault("role", PROGRAM_META.get(_item["id"], (CATEGORY_DEFAULT, ""))[1])
+
 # 설치 파일이 있는 GitHub 베스트는 ‘내려받기 목록’에 그대로 넣어 같은 방식으로 받는다
 for _item in GITHUB_BEST:
     if _item.get("src"):
@@ -323,8 +418,114 @@ def github_best_items() -> list[dict]:
         row["how"] = "download" if item.get("src") else "winget"
         row["program_id"] = ("dl:" + item["id"]) if item.get("src") else ("winget:" + item["id"])
         row["url"] = "https://github.com/%s" % item["repo"]
+        row["default_on"] = bool(item.get("default_on"))
+        row["category"], row["role"] = PROGRAM_META.get(item["id"], (CATEGORY_DEFAULT, ""))
         rows.append(row)
     return rows
+
+
+def category_order() -> list[str]:
+    return list(CATEGORY_ORDER)
+
+
+def catalog_item(download_id: str):
+    """내려받기 id 로 카눌로그 항목 찾기 (GitHub 베스트 포함)"""
+    for item in DOWNLOADS:
+        if item["id"] == download_id:
+            return item
+    for item in GITHUB_BEST:
+        if item["id"] == download_id:
+            return item
+    return None
+
+
+def folder_matches(extra_files=None, downloads=None) -> dict:
+    """‘추가설치’ 폴더에 이미 있는 내려받기 항목 — {download_id: 파일 이름}
+
+    같은 앱이 두 름으로 나오지 않게, 폴더에 파일이 있으면 내려받기 목록에서는
+    ‘내려받기’ 대신 ‘폴더에 이미 있음’으로 보여 준다(중복 방지).
+    """
+    extra_files = extra_files if extra_files is not None else scan_extra_files()
+    downloads = downloads if downloads is not None else DOWNLOADS
+    names = [(Path(f["path"]).name, Path(f["path"]).name.lower()) for f in extra_files if f.get("path")]
+    found = {}
+    for item in downloads:
+        pattern = (item.get("glob") or "").lower()
+        if not pattern:
+            continue
+        for real, name in names:
+            if fnmatch.fnmatch(name, pattern):
+                found[item["id"]] = real
+                break
+    return found
+
+
+def role_of(download_id: str) -> str:
+    return PROGRAM_META.get(download_id, (CATEGORY_DEFAULT, ""))[1]
+
+
+def role_conflicts(programs: list[dict]) -> list[dict]:
+    """역할이 겹치는 프로그램 — [{"role":..., "label":..., "names":[...]}]"""
+    groups = {}
+    for prog in programs or []:
+        did = prog.get("download_id")
+        role = prog.get("role") or (role_of(did) if did else "")
+        if not role:
+            continue
+        groups.setdefault(role, []).append(prog.get("name") or prog.get("id") or "")
+    out = []
+    for role, names in groups.items():
+        names = [n for n in names if n]
+        if len(names) > 1:
+            out.append({"role": role, "label": ROLE_LABELS.get(role, role), "names": names})
+    return out
+
+
+def conflict_warning_text(programs: list[dict]) -> str:
+    """역할이 겹칠 때 화면에 보여 줄 한 줄 안내 (없으면 빈 문자열)"""
+    rows = role_conflicts(programs)
+    if not rows:
+        return ""
+    parts = []
+    for row in rows:
+        parts.append("%s: %s" % (row["label"], " ↔ ".join(row["names"])))
+    return "역할이 겹치는 프로그램이 있습니다 — 하나만 고르는 것을 권합니다. " + " / ".join(parts)
+
+
+def recommended_ids(extra_files=None, downloads=None, pick_one_per_role=True) -> list[str]:
+    """⭐ 추천 필수 유틸 — **오픈소스만** 고른다.
+
+    · RECOMMENDED_IDS 중 open=True 인 것만, 카눌로그 순서대로.
+    · 이미 ‘추가설치’ 폴더에 파일이 있으면 그 항목은 ‘file:파일명’ id 로 돌려준다
+      (내려받지 않고 그 파일을 쓴다 → 중복 없음).
+    · 같은 역할(role)이 둘 이상이면 pick_one_per_role 일 때 하나만 남긴다.
+    """
+    downloads = downloads if downloads is not None else DOWNLOADS
+    in_folder = folder_matches(extra_files, downloads)
+    picked, roles = [], set()
+    for did in RECOMMENDED_IDS:
+        item = catalog_item(did)
+        if item is None or not item.get("open"):
+            continue                      # 오픈소스가 아니면 추천하지 않는다
+        role = item.get("role") or role_of(did)
+        if pick_one_per_role and role and role in roles:
+            continue
+        if role:
+            roles.add(role)
+        name = in_folder.get(did)
+        picked.append("file:" + name if name else "dl:" + did)
+    return picked
+
+
+def recommended_programs(programs: list[dict], extra_files=None) -> list[dict]:
+    """추천 오픈소스 목록을 실제 프로그램 항목으로 (화면·테스트용)"""
+    wanted = set(recommended_ids(extra_files))
+    return [p for p in programs if p.get("id") in wanted]
+
+
+def open_source_only(downloads=None) -> list[dict]:
+    downloads = downloads if downloads is not None else DOWNLOADS
+    return [d for d in downloads if d.get("open")]
 
 
 def find_github_item(name_or_id: str):
@@ -361,6 +562,10 @@ for _item in GITHUB_BEST:
         "source": _item.get("winget_source") or "winget",
         "repo": _item.get("repo", ""),
         "group": "github",
+        "license": _item.get("license", ""),
+        "open": True,
+        "category": PROGRAM_META.get(_item["id"], (CATEGORY_DEFAULT, ""))[0],
+        "role": PROGRAM_META.get(_item["id"], (CATEGORY_DEFAULT, ""))[1],
         "found": True, "path": "", "size": int(_item.get("size_hint") or 0),
         "kind": "winget", "is_dir": False, "target": "", "args": "", "fallbacks": [],
         "timeout": DEFAULT_TIMEOUT_MIN, "installer": "winget", "mode": "auto",
@@ -640,6 +845,9 @@ def find_catalog_programs(downloads=None, extra_files=None) -> list[dict]:
             "portable": bool(item.get("portable")),
             "default_on": bool(item.get("default_on")),
             "license": item.get("license", ""),
+            "open": bool(item.get("open")),
+            "category": item.get("category") or CATEGORY_DEFAULT,
+            "role": item.get("role") or "",
         }))
     return result
 
@@ -691,8 +899,8 @@ def winget_fallback_app(item: dict):
 
 
 def find_winget_fallback(download_id: str):
-    """내려받기 id 로 winget 대체 항목 찾기 (GitHub 베스트만 해당)"""
-    item = find_github_item(download_id)
+    """내려받기 id 로 winget 대체 항목 찾기 (winget_id 가 있는 모든 프로그램)"""
+    item = catalog_item(download_id)
     return winget_fallback_app(item) if item else None
 
 
@@ -1189,6 +1397,29 @@ def build_autounattend(opts: dict) -> str:
         add('        <LogonCount>1</LogonCount>')
         add('      </AutoLogon>')
     add('      <FirstLogonCommands>')
+    if (opts.get("mode") or "iso") == "ventoy":
+        # Ventoy USB 판 — USB 어디에 있든 Setup\bootstrap.ps1 을 찾아 실행한다
+        ps_one = (
+            "$src=$null; "
+            "foreach($v in (Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=2 or DriveType=3')) { "
+            "$p=Join-Path ($v.DeviceID+'\\') 'Setup\\bootstrap.ps1'; "
+            "if (Test-Path -LiteralPath $p) { $src=$p; break } }; "
+            "if ($src) { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $src }"
+        )
+        usb_cmd = ('powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& { %s }"' % ps_one)
+        usb_cmd = usb_cmd.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        add('        <SynchronousCommand wcm:action="add">')
+        add('          <Order>1</Order>')
+        add('          <Description>USB의 Setup 폴더로 설치 시작</Description>')
+        add('          <CommandLine>%s</CommandLine>' % usb_cmd)
+        add('          <RequiresUserInput>false</RequiresUserInput>')
+        add('        </SynchronousCommand>')
+        add('      </FirstLogonCommands>')
+        add('      <TimeZone>Korea Standard Time</TimeZone>')
+        add('    </component>')
+        add('  </settings>')
+        add('</unattend>')
+        return "\n".join(L) + "\n"
     add('        <SynchronousCommand wcm:action="add">')
     add('          <Order>1</Order>')
     add('          <Description>네트워크(수동 IP) 설정</Description>')
@@ -1271,6 +1502,7 @@ if (-not (Test-Path -LiteralPath $libPath)) {{
 . $libPath
 
 $AppsDir = Join-Path $SetupDir 'Apps'
+{apps_dir_block}
 $ExtraDir = Join-Path $AppsDir 'Extra'
 $ConfigFile = Join-Path $SetupDir 'install_config.ini'
 
@@ -1412,7 +1644,21 @@ def build_install_apps_ps1(opts: dict, apps: list[dict]) -> str:
     else:
         app_lines += "    - (선택한 기본 프로그램 없음 — 추가 프로그램만 설치)\n"
     auto_reboot = "$true" if opts.get("auto_reboot", True) else "$false"
-    head = PS_HEADER.format(app_lines=app_lines.rstrip("\n"), auto_reboot=auto_reboot)
+    ventoy = (opts.get("mode") or "iso") == "ventoy"
+    if ventoy:
+        # Ventoy USB 판: 설치 파일이 USB 의 ExtraApps 폴더에 있다 (C:\Apps 로 복사하지 않는다)
+        apps_dir_block = (
+            "# Ventoy USB 판 — USB 의 ExtraApps 폴더에 있는 설치 파일을 쓴다\n"
+            "$usbApps = Find-ExtraAppsFolder\n"
+            "if ($usbApps) {\n"
+            "    $AppsDir = $usbApps\n"
+            "    Write-InstallLog ('설치 파일 폴더(USB): ' + $AppsDir)\n"
+            "}"
+        )
+    else:
+        apps_dir_block = ""
+    head = PS_HEADER.format(app_lines=app_lines.rstrip("\n"), auto_reboot=auto_reboot,
+                            apps_dir_block=apps_dir_block)
 
     body = []
     portable = [a for a in apps if a.get("portable") and (a.get("mode") or "auto") != "manual"]
@@ -1463,7 +1709,17 @@ def build_install_apps_ps1(opts: dict, apps: list[dict]) -> str:
     body.append("# ---------------------------------------------------------------------------")
     body.append("$extraSummary = $null")
     body.append("if (-not $NoExtraApps) {")
-    body.append("    try { $extraSummary = Invoke-ExtraApps -ExtraDir $ExtraDir }")
+    if ventoy:
+        skip = [str(a.get("target") or Path(str(a.get("path") or "")).name) for a in apps]
+        skip = [s for s in skip if s]
+        if skip:
+            body.append("    # 기본 프로그램은 위에서 이미 설치했으니 ExtraApps 에서는 건너뛴다")
+            body.append("    try { $extraSummary = Invoke-ExtraApps -ExtraDir $ExtraDir -SkipNames @(%s) }"
+                        % ", ".join(ps_quote(s) for s in skip))
+        else:
+            body.append("    try { $extraSummary = Invoke-ExtraApps -ExtraDir $ExtraDir }")
+    else:
+        body.append("    try { $extraSummary = Invoke-ExtraApps -ExtraDir $ExtraDir }")
     body.append("    catch { Write-InstallLog ('추가 프로그램 설치 중 오류: ' + $_.Exception.Message) 'Red' }")
     body.append("}")
     body.append("")
@@ -1924,6 +2180,26 @@ def resolve_download(item: dict) -> dict:
     """최신 설치 파일 주소 확인 → {url, filename, size, version}"""
     src = item["src"]
     kind = src["type"]
+    if kind == "libreoffice":
+        # stable/ 폴더에서 가장 높은 버전을 찾은 뒤 win/x86_64 의 MSI 주소를 만든다
+        index = "https://download.documentfoundation.org/libreoffice/stable/"
+        html = _http_get(index).decode("utf-8", "replace")
+        versions = re.findall(r'href="(\d+\.\d+\.\d+)/"', html)
+        if not versions:
+            raise RuntimeError("LibreOffice 최신 버전 폴더를 찾지 못했습니다")
+        versions.sort(key=_version_key, reverse=True)
+        version = versions[0]
+        filename = "LibreOffice_%s_Win_x86-64.msi" % version
+        url = "%s%s/win/x86_64/%s" % (index, version, filename)
+        size = 0
+        try:
+            req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=DL_TIMEOUT) as resp:
+                size = int(resp.headers.get("Content-Length") or 0)
+        except Exception:
+            size = 0
+        return {"url": url, "filename": filename, "size": size, "version": version}
+
     if kind == "static":
         url = src["url"]
         filename = src.get("filename") or url.rsplit("/", 1)[-1]
@@ -1938,19 +2214,23 @@ def resolve_download(item: dict) -> dict:
 
     if kind == "github":
         api = "https://api.github.com/repos/%s/releases/latest" % src["repo"]
-        data = json.loads(_http_get(api, headers={"Accept": "application/vnd.github+json"}).decode("utf-8"))
         pattern = re.compile(src["asset"])
-        assets = [a for a in data.get("assets", []) if pattern.match(a.get("name", ""))]
-        if not assets:
-            raise RuntimeError("최신 릴리스에 설치 파일이 없습니다 (%s)" % src["repo"])
-        assets.sort(key=lambda a: a.get("size", 0), reverse=True)
-        asset = assets[0]
-        return {
-            "url": asset["browser_download_url"],
-            "filename": asset["name"],
-            "size": int(asset.get("size") or 0),
-            "version": data.get("tag_name", ""),
-        }
+        try:
+            data = json.loads(_http_get(api, headers={"Accept": "application/vnd.github+json"}).decode("utf-8"))
+            assets = [a for a in data.get("assets", []) if pattern.match(a.get("name", ""))]
+            if not assets:
+                raise RuntimeError("최신 릴리스에 설치 파일이 없습니다 (%s)" % src["repo"])
+            assets.sort(key=lambda a: a.get("size", 0), reverse=True)
+            asset = assets[0]
+            return {
+                "url": asset["browser_download_url"],
+                "filename": asset["name"],
+                "size": int(asset.get("size") or 0),
+                "version": data.get("tag_name", ""),
+            }
+        except Exception:
+            # api.github.com 이 막혔거나 호출 제한(403)일 때 — 릴리스 페이지에서 파일 이름을 찾는다
+            return _resolve_github_from_page(src["repo"], src["asset"])
 
     if kind == "html":
         page = src["page"]
@@ -1975,6 +2255,40 @@ def resolve_download(item: dict) -> dict:
 
 def _version_key(name: str):
     return [int(x) for x in re.findall(r"\d+", name)[:6]]
+
+
+def _resolve_github_from_page(repo: str, asset_pattern: str) -> dict:
+    """GitHub API 없이 릴리스 페이지(HTML)에서 최신 설치 파일 이름을 찾는다.
+
+    회사·학교 네트워크에서 api.github.com 이 막혔거나 호출 제한(403)일 때도
+    내려받을 수 있게 한다. GitHub 는 파일 목록을 따로(expanded_assets) 보낸다.
+    """
+    page = "https://github.com/%s/releases/latest" % repo
+    html = _http_get(page, timeout=max(DL_TIMEOUT, 60)).decode("utf-8", "replace")
+    tag_match = re.search(r"releases/tag/([^\"'<> ]+)", html)
+    tags = [t for t in re.findall(r"releases/tag/([^\"'<> ]+)", html)
+            if not any(ch in t for ch in ("*", "{", "$", ":"))]
+    if not tags:
+        raise RuntimeError("릴리스 페이지에서 판(태그)을 찾지 못했습니다 (%s)" % repo)
+    tag = tags[0]
+    listing = html
+    pattern = re.compile(asset_pattern)
+    names = re.findall(r"releases/download/[^/]+/([^\"'?&<> ]+)", listing)
+    names = [n for n in dict.fromkeys(names) if pattern.match(n)]
+    if not names:
+        url = "https://github.com/%s/releases/expanded_assets/%s" % (repo, tag)
+        listing = _http_get(url, timeout=max(DL_TIMEOUT, 60)).decode("utf-8", "replace")
+        names = re.findall(r"releases/download/[^/]+/([^\"'?&<> ]+)", listing)
+        names = [n for n in dict.fromkeys(names) if pattern.match(n)]
+    if not names:
+        raise RuntimeError("릴리스 페이지에서 설치 파일을 찾지 못했습니다 (%s)" % repo)
+    filename = names[0]
+    return {
+        "url": "https://github.com/%s/releases/latest/download/%s" % (repo, filename),
+        "filename": filename,
+        "size": 0,
+        "version": tag,
+    }
 
 
 def download_utility(item: dict, target_dir=None, progress=None) -> dict:
@@ -2017,13 +2331,512 @@ def download_utility(item: dict, target_dir=None, progress=None) -> dict:
 
 
 def url_ok(url: str) -> tuple[bool, str]:
-    """주소가 실제로 열리는지 확인 (테스트·진단용)"""
+    """주소가 실제로 열리는지 확인 (테스트·진단용)
+
+    · HEAD 로 먼저 확인하고, 응답이 느린 거울 서버(VLC 등)에서는
+      아주 작은 범위만 GET 으로 받아 본다.
+    · 3xx(다른 주소로 넘김)는 ‘주소는 살아 있다’로 본다.
+    """
     try:
         req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": UA})
         with urllib.request.urlopen(req, timeout=DL_TIMEOUT) as resp:
-            return True, "%s / %s bytes" % (resp.status, resp.headers.get("Content-Length", "?"))
+            if 200 <= resp.status < 400:
+                return True, "%s / %s bytes" % (resp.status, resp.headers.get("Content-Length", "?"))
+    except urllib.error.HTTPError as exc:
+        if 300 <= exc.code < 400:
+            return True, "%s (다른 주소로 넘김)" % exc.code
+        return False, "HTTP %s" % exc.code
+    except Exception:
+        pass
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": UA, "Range": "bytes=0-0"})
+        with urllib.request.urlopen(req, timeout=DL_TIMEOUT * 2) as resp:
+            return True, "%s / GET 확인" % resp.status
+    except urllib.error.HTTPError as exc:
+        if 300 <= exc.code < 400:
+            return True, "%s (다른 주소로 넘김)" % exc.code
+        return False, "HTTP %s" % exc.code
     except Exception as exc:
         return False, str(exc)
+
+
+# ---------------------------------------------------------------------------
+# 병렬 내려받기 — 여러 유틸을 동시에 (이미 있으면 0초)
+# ---------------------------------------------------------------------------
+
+MAX_DL_WORKERS = 4
+
+
+def cached_utility(item: dict, directory=None, extra_files=None) -> str:
+    """이미 받아 둔 파일 이름 (없으면 빈 문자열) — 캐시 재사용으로 0초"""
+    if extra_files is None:
+        extra_files = scan_extra_files(directory)
+    return folder_matches(extra_files, [item]).get(item["id"], "")
+
+
+def download_utilities(items: list[dict], target_dir=None, progress=None,
+                       max_workers: int = MAX_DL_WORKERS) -> dict:
+    """여러 유틸을 병렬로 내려받기 → {id: {path, filename, size, cached, error}}
+
+    · 이미 ‘추가설치’ 폴더에 같은 앱 파일이 있으면 내려받지 않는다(0초).
+    · progress(name, got, total) 는 **작업 스레드**에서 불린다 → 화면은 queue 로 받아야 한다.
+    · 하나가 실패해도 나머지는 계속 받는다(오류는 결과에 담는다).
+    """
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    target_dir = Path(target_dir or extra_dir())
+    target_dir.mkdir(parents=True, exist_ok=True)
+    existing = scan_extra_files(target_dir)
+    results = {}
+    todo = []
+    for item in items:
+        hit = cached_utility(item, target_dir, existing)
+        if hit:
+            path = target_dir / hit
+            results[item["id"]] = {"path": str(path), "filename": hit,
+                                   "size": path.stat().st_size if path.exists() else 0,
+                                   "cached": True, "error": ""}
+        else:
+            todo.append(item)
+
+    def work(item):
+        def report(got, total, name=item["name"]):
+            if progress:
+                try:
+                    progress(name, got, total)
+                except Exception:
+                    pass
+
+        try:
+            info = download_utility(item, target_dir=target_dir, progress=report)
+            info["cached"] = False
+            info["error"] = ""
+            return item["id"], info
+        except Exception as exc:
+            return item["id"], {"path": "", "filename": "", "size": 0,
+                               "cached": False, "error": str(exc)}
+
+    if todo:
+        workers = max(1, min(int(max_workers or 1), len(todo)))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(work, item) for item in todo]
+            for fut in as_completed(futures):
+                key, info = fut.result()
+                results[key] = info
+    return results
+
+
+# ---------------------------------------------------------------------------
+# Ventoy — 부팅 USB에 1분 만에 넣기
+# ---------------------------------------------------------------------------
+
+VENTOY_REPO = "ventoy/Ventoy"
+VENTOY_PAGE = "https://www.ventoy.net/en/download.html"
+VENTOY_ITEM = {
+    "id": "ventoy", "name": "Ventoy", "license": "GPL-3.0", "open": True,
+    "desc": "부팅 USB 제작 도구 (ISO 를 그대로 넣어 부팅)", "size_hint": 16644654,
+    "src": {"type": "github", "repo": VENTOY_REPO, "asset": r"^ventoy-[\d.]+-windows\.zip$"},
+}
+VENTOY_TEMPLATE = "/ventoy/autounattend.xml"
+
+
+def ventoy_release() -> dict:
+    """Ventoy 최신 Windows ZIP 주소 확인"""
+    return resolve_download(VENTOY_ITEM)
+
+
+def download_ventoy(target_dir=None, progress=None) -> dict:
+    """Ventoy 최신 ZIP 을 받아 풀고 Ventoy2Disk.exe 경로를 돌려 준다"""
+    target_dir = Path(target_dir or (HERE / "tools"))
+    target_dir.mkdir(parents=True, exist_ok=True)
+    info = ventoy_release()
+    zip_path = target_dir / info["filename"]
+    if not zip_path.exists() or zip_path.stat().st_size < 1024 * 1024:
+        req = urllib.request.Request(info["url"], headers={"User-Agent": UA})
+        tmp = zip_path.with_suffix(".part")
+        got = 0
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            total = int(resp.headers.get("Content-Length") or info.get("size") or 0)
+            with open(tmp, "wb") as f:
+                while True:
+                    chunk = resp.read(1024 * 512)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    got += len(chunk)
+                    if progress:
+                        try:
+                            progress(got, total)
+                        except Exception:
+                            pass
+        if got < 1024 * 1024:
+            tmp.unlink(missing_ok=True)
+            raise RuntimeError("Ventoy 파일을 받지 못했습니다 (%d bytes)" % got)
+        tmp.replace(zip_path)
+    out_dir = target_dir / ("ventoy-" + (info.get("version") or "latest").lstrip("v"))
+    exe = next(iter(out_dir.glob("**/Ventoy2Disk.exe")), None)
+    if exe is None:
+        with zipfile.ZipFile(zip_path) as zf:
+            zf.extractall(target_dir)
+        exe = next(iter(out_dir.glob("**/Ventoy2Disk.exe")), None) or \
+            next(iter(target_dir.glob("**/Ventoy2Disk.exe")), None)
+    return {"zip": str(zip_path), "dir": str(exe.parent if exe else out_dir),
+            "exe": str(exe) if exe else "", "version": info.get("version", "")}
+
+
+def list_usb_drives() -> list[dict]:
+    """USB(이동식) 드라이브 목록 — 윈도우에서만 실제 목록, 다른 OS 는 빈 목록"""
+    drives = []
+    if os.name != "nt":
+        return drives
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        mask = kernel32.GetLogicalDrives()
+        for i in range(26):
+            if not (mask >> i) & 1:
+                continue
+            letter = "%s:\\" % chr(ord("A") + i)
+            kind = kernel32.GetDriveTypeW(ctypes.c_wchar_p(letter))
+            if kind != 2:                     # 2 = 이동식(USB)
+                continue
+            drives.append({"root": letter, "label": "%s (USB)" % letter, "type": "removable"})
+    except Exception:
+        return []
+    return drives
+
+
+def inspect_usb(root) -> dict:
+    """USB 한 개를 자동 점검 — Ventoy 준비/순정 ISO/준비 완료 세 가지 상태
+
+    돌려주는 값
+      ventoy      : True/False  (USB 안에 ventoy 폴더가 있는지)
+      ventoy_note : 사람이 읽을 안내
+      isos        : [{"path", "name", "size"}] — USB 루트와 한 칸 아래 폴더의 *.iso
+      setup       : True/False  (이 프로그램이 만든 Setup 폴더가 있는지)
+      ready       : ventoy 와 iso 가 모두 확인됨
+      messages    : 화면에 그대로 보여 줄 안내 문장들
+    """
+    root = Path(str(root or ""))
+    out = {"root": str(root), "exists": root.is_dir(), "ventoy": False, "ventoy_note": "",
+           "isos": [], "setup": False, "network_ini": False, "ready": False, "messages": []}
+    if not out["exists"]:
+        out["messages"].append("USB 드라이브를 찾지 못했습니다. USB 를 꽂고 [새로고침]을 눌러 주세요.")
+        return out
+
+    ventoy_dir = root / "ventoy"
+    if ventoy_dir.is_dir():
+        out["ventoy"] = True
+        out["ventoy_note"] = "USB 에 Ventoy 가 설치되어 있습니다."
+    elif (root / "Ventoy2Disk.exe").is_file():
+        out["ventoy_note"] = "Ventoy 설치 파일만 있습니다 — Ventoy2Disk.exe 를 실행해 USB 에 설치해 주세요."
+    else:
+        out["ventoy_note"] = "이 USB 에는 Ventoy 가 아직 없습니다 — [Ventoy 설치] 를 해 주세요."
+
+    try:
+        candidates = [p for p in root.glob("*.iso") if p.is_file()]
+        for sub in root.iterdir():
+            if sub.is_dir() and sub.name.lower() != "ventoy":
+                try:
+                    candidates.extend([p for p in sub.glob("*.iso") if p.is_file()])
+                except OSError:
+                    continue
+    except OSError:
+        candidates = []
+    seen = set()
+    for p in sorted(candidates, key=lambda x: x.name.lower()):
+        key = str(p).lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            out["isos"].append({"path": str(p), "name": p.name, "size": p.stat().st_size,
+                                "kind": detect_iso_kind(p.name, str(p))})
+        except OSError:
+            continue
+    out["setup"] = (root / "Setup" / "install_apps.ps1").is_file()
+    out["network_ini"] = (root / "network.ini").is_file()
+    out["ready"] = bool(out["ventoy"] and out["isos"])
+
+    if out["ventoy"]:
+        out["messages"].append("① Ventoy 준비: 준비됨")
+    else:
+        out["messages"].append("① Ventoy 준비: 아직 없음 — [Ventoy 설치]를 눌러 주세요")
+    if out["isos"]:
+        out["messages"].append("② 순정 윈도우 ISO: %s 확인됨" % out["isos"][0]["name"])
+    else:
+        out["messages"].append("② 순정 윈도우 ISO: 없음 — .iso 파일을 이 USB에 복사해 주세요")
+    if out["ready"]:
+        out["messages"].append("③ 준비 끝! [다음 단계]를 눌러 설치할 프로그램을 고르세요")
+    else:
+        out["messages"].append("③ 위 두 가지가 확인되면 [다음 단계]로 넘어갈 수 있습니다")
+    return out
+
+
+def pick_usb_iso(usb: dict, name: str = "") -> str:
+    """USB 점검 결과에서 ISO 고르기 — 이름이 없으면 첫 번째(윈도우 11 우선)"""
+    isos = (usb or {}).get("isos") or []
+    if not isos:
+        return ""
+    if name:
+        for iso in isos:
+            if iso["name"] == name or iso["path"].lower() == str(name).lower():
+                return iso["path"]
+    for iso in isos:
+        if iso.get("kind") == "win11":
+            return iso["path"]
+    return isos[0]["path"]
+
+
+def ventoy_json_text(existing_text=None, iso_name: str = "") -> str:
+    """Ventoy 플러그인 설정(ventoy/ventoy.json) — 기존 설정은 보존하고 auto_install 만 맞춘다"""
+    data = {}
+    if existing_text and str(existing_text).strip():
+        try:
+            loaded = json.loads(existing_text)
+            if isinstance(loaded, dict):
+                data = loaded
+        except Exception:
+            data = {}                     # 깨진 파일은 옮겨 두고 새로 쓴다(윗 단계에서 .bak)
+    image = "/" + str(iso_name or "").lstrip("/") if iso_name else "/"
+    entries = data.get("auto_install")
+    if not isinstance(entries, list):
+        entries = []
+    ours = {"image": image, "template": VENTOY_TEMPLATE}
+    merged, replaced = [], False
+    for entry in entries:
+        if isinstance(entry, dict) and str(entry.get("image", "")).lower() == image.lower():
+            merged.append(dict(entry, **{"template": VENTOY_TEMPLATE}))
+            replaced = True
+        else:
+            merged.append(entry)
+    if not replaced:
+        merged.append(ours)
+    data["auto_install"] = merged
+    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
+
+BOOTSTRAP_PS1 = """# -*- coding: utf-8 -*-
+<#
+  bootstrap.ps1 — Ventoy USB 판 설치 시작 스크립트
+
+  윈도우 설치 후 첫 로그온에 autounattend.xml 이 이 파일을 찾아 실행합니다.
+  하는 일
+    1) USB(또는 이 프로그램이 만든 Setup 폴더)를 찾아 C:\\Setup 으로 복사
+    2) 네트워크(수동 IP) → 기본 앱 정리 → 프로그램 설치 순서로 실행
+  로그: C:\\SetupLogs\\bootstrap.log
+#>
+
+$ErrorActionPreference = 'Continue'
+$LogDir = 'C:\\SetupLogs'
+if (-not (Test-Path -LiteralPath $LogDir)) { New-Item -ItemType Directory -Path $LogDir -Force | Out-Null }
+$Log = Join-Path $LogDir 'bootstrap.log'
+function Write-BootLog {
+    param([string]$Text = '')
+    $line = '{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text
+    try { Add-Content -LiteralPath $Log -Value $line -Encoding UTF8 -ErrorAction SilentlyContinue } catch { }
+    try { Write-Host $line } catch { }
+}
+
+Write-BootLog '==== Ventoy USB 설치 시작'
+$target = 'C:\\Setup'
+$source = $PSScriptRoot
+if (-not $source -or -not (Test-Path -LiteralPath (Join-Path $source 'install_apps.ps1'))) {
+    $volumes = @()
+    try {
+        $volumes = Get-CimInstance -ClassName Win32_LogicalDisk -ErrorAction Stop |
+            Where-Object { $_.DriveType -eq 2 -or $_.DriveType -eq 3 }
+    }
+    catch { $volumes = @() }
+    foreach ($vol in $volumes) {
+        $cand = Join-Path ($vol.DeviceID + '\\') 'Setup'
+        if (Test-Path -LiteralPath (Join-Path $cand 'install_apps.ps1')) { $source = $cand; break }
+    }
+}
+if (-not $source -or -not (Test-Path -LiteralPath $source)) {
+    Write-BootLog 'Setup 폴더를 찾지 못했습니다 — USB 를 꽂은 채로 다시 실행해 주세요.'
+    exit 1
+}
+Write-BootLog ('Setup 폴더: ' + $source)
+if ((Resolve-Path -LiteralPath $source).Path.ToLowerInvariant() -ne (Resolve-Path -LiteralPath $target -ErrorAction SilentlyContinue).Path) {
+    if (-not (Test-Path -LiteralPath $target)) { New-Item -ItemType Directory -Path $target -Force | Out-Null }
+    $rc = Start-Process -FilePath 'robocopy.exe' -ArgumentList @($source, $target, '/E', '/COPY:DAT', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS') -Wait -PassThru -NoNewWindow
+    Write-BootLog ('Setup 복사: robocopy ' + $rc.ExitCode)
+}
+
+foreach ($step in @('set_network.ps1', 'remove_bloat.ps1', 'install_apps.ps1')) {
+    $path = Join-Path $target $step
+    if (-not (Test-Path -LiteralPath $path)) { Write-BootLog ('건너뜀(없음): ' + $step); continue }
+    Write-BootLog ('실행: ' + $step)
+    try {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $path
+    }
+    catch { Write-BootLog ('오류: ' + $step + ' — ' + $_.Exception.Message) }
+}
+Write-BootLog '==== Ventoy USB 설치 마침'
+exit 0
+"""
+
+
+# ---------------------------------------------------------------------------
+# Ventoy USB 1분 컷 — USB 루트에 넣을 것만 빠르게 만들기★
+# ---------------------------------------------------------------------------
+
+def prepare_ventoy_stage(opts: dict, apps: list[dict], stage_dir=None,
+                         usb_root=None, iso_name: str = "") -> dict:
+    """USB 루트에 그대로 붙여 넣을 폴더를 만든다 (30초~1분)
+
+    만드는 것
+      autounattend.xml             (첫 로그온에 bootstrap.ps1 실행)
+      ventoy/ventoy.json           (지정한 순정 ISO + autounattend 연결)
+      ventoy/autounattend.xml      (같은 파일 사본 — Ventoy 플러그인이 읽는 위치)
+      Setup/                       (install_apps·remove_bloat·set_network·app_lib·bootstrap)
+      ExtraApps/                   (고른 유틸 설치 파일)
+      network.ini                  (수동 IP 값)
+    """
+    stage_dir = Path(stage_dir or (HERE / "Ventoy준비"))
+    if stage_dir.exists():
+        shutil.rmtree(stage_dir, ignore_errors=True)
+    setup_dir = stage_dir / "Setup"
+    setup_dir.mkdir(parents=True, exist_ok=True)
+    ventoy_dir = stage_dir / "ventoy"
+    ventoy_dir.mkdir(parents=True, exist_ok=True)
+    extra_apps = stage_dir / "ExtraApps"
+    extra_apps.mkdir(parents=True, exist_ok=True)
+
+    stage_opts = dict(opts)
+    stage_opts["mode"] = "ventoy"
+    written = {}
+    xml = build_autounattend(stage_opts)
+    written["autounattend"] = write_text(stage_dir / "autounattend.xml", xml)
+    written["ventoy_autounattend"] = write_text(ventoy_dir / "autounattend.xml", xml)
+    written["install_apps"] = write_text(setup_dir / "install_apps.ps1",
+                                         build_install_apps_ps1(stage_opts, apps), bom=True)
+    written["remove_bloat"] = write_text(setup_dir / "remove_bloat.ps1",
+                                         build_remove_bloat_ps1(opts, opts.get("bloat_items") or []), bom=True)
+    written["install_config"] = write_text(setup_dir / "install_config.ini", build_install_config(stage_opts))
+    written["network_ini"] = write_text(setup_dir / "network.ini", build_network_ini(opts), bom=False)
+    written["network_root"] = write_text(stage_dir / "network.ini", build_network_ini(opts), bom=False)
+    written["bootstrap"] = write_text(setup_dir / "bootstrap.ps1", BOOTSTRAP_PS1, bom=True)
+    for name in ("app_lib.ps1", "extra_apps.ps1", "set_network.ps1"):
+        src = HERE / "setup" / name
+        if src.exists():
+            shutil.copy2(src, setup_dir / name)
+            written[name] = setup_dir / name
+
+    # 고른 유틸 설치 파일 → ExtraApps (파일이 있는 것만)
+    copied, missing = [], []
+    for app in apps:
+        path = Path(str(app.get("path") or ""))
+        if app.get("kind") == "winget" or not path.is_file():
+            missing.append(app.get("name") or "?")
+            continue
+        dest = extra_apps / path.name
+        if not dest.exists() or dest.stat().st_size != path.stat().st_size:
+            shutil.copy2(path, dest)
+        copied.append(dest.name)
+    manifest = build_manifest(apps)
+    manifest["ventoy"] = {"iso": iso_name, "extra_apps": copied}
+    written["manifest"] = write_text(stage_dir / "apps_manifest.json",
+                                     json.dumps(manifest, ensure_ascii=False, indent=2))
+
+    # 기존 ventoy.json 이 있으면 다른 설정은 보존하고 auto_install 만 맞춘다
+    existing = ""
+    if usb_root:
+        old = Path(str(usb_root)) / "ventoy" / "ventoy.json"
+        if old.is_file():
+            try:
+                existing = old.read_text(encoding="utf-8-sig", errors="replace")
+            except OSError:
+                existing = ""
+    written["ventoy_json"] = write_text(ventoy_dir / "ventoy.json",
+                                        ventoy_json_text(existing, iso_name), bom=False)
+
+    written["readme"] = write_text(stage_dir / "설치안내.txt", VENTOY_README % iso_name, bom=False)
+    return {"stage": stage_dir, "files": written, "extra_apps": copied,
+            "missing_extra": missing, "iso_name": iso_name}
+
+
+VENTOY_README = """Ventoy USB 에 넣는 방법 (1분)
+
+1) USB 를 꽂고 이 폴더(Ventoy준비) 안의 것들을 USB 맨 위(루트)에 그대로 복사합니다.
+     autounattend.xml · ventoy 폴더 · Setup 폴더 · ExtraApps 폴더 · network.ini
+   → ventoy 폴더는 ‘합치기’로 복사하세요 (기존 ventoy.json 설정은 프로그램이 보존했습니다).
+
+2) 윈도우를 설치할 PC 에 USB 를 꽂고 부팅 메뉴에서 USB 를 고릅니다.
+   Ventoy 화면에서 순정 ISO(%s) 를 고르고 [Boot in normal mode] 를 누릅니다.
+   (Ventoy 가 autounattend.xml 을 자동으로 넣어 줍니다 — 설치 화면이 저절로 진행됩니다.)
+
+3) 설치 후 첫 로그온에 Setup\bootstrap.ps1 이 저절로 실행되어
+   네트워크(수동 IP) → 기본 앱 정리 → 프로그램 설치를 합니다.
+   (ExtraApps 폴더의 프로그램은 같은 단계에서 함께 설치됩니다.)
+
+결과 로그: C:\\SetupLogs\\bootstrap.log · install_apps.log
+"""
+
+
+def copy_ventoy_stage_to_usb(stage_dir, usb_root, progress=None) -> dict:
+    """만든 폴더(Ventoy준비)를 USB 맨 위로 복사 — 1분컷 엔진
+
+    · ventoy 폴더는 **합치기**: 기존 ventoy.json 은 준비 단계에서 이미 합쳐 두고,
+      나머지 파일(theme·menu 등)은 건드리지 않는다.
+    · 같은 이름 파일은 덮어쓴다(설정 바뀜 반영).
+    돌려주는 값 {copied: [...], bytes: n, errors: [...]}
+    """
+    stage_dir = Path(stage_dir)
+    usb_root = Path(usb_root)
+    out = {"copied": [], "bytes": 0, "errors": []}
+    if not stage_dir.is_dir():
+        out["errors"].append("준비 폴더가 없습니다: %s" % stage_dir)
+        return out
+    if not usb_root.is_dir():
+        out["errors"].append("USB 폴더를 찾지 못했습니다: %s" % usb_root)
+        return out
+    for src in sorted(stage_dir.rglob("*")):
+        if not src.is_file():
+            continue
+        rel = src.relative_to(stage_dir)
+        dest = usb_root / rel
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dest)
+            out["copied"].append(str(rel))
+            out["bytes"] += src.stat().st_size
+            if progress:
+                try:
+                    progress(str(rel), out["bytes"])
+                except Exception:
+                    pass
+        except OSError as exc:
+            out["errors"].append("%s: %s" % (rel, exc))
+    return out
+
+
+def ventoy_plan(usb: dict, opts: dict) -> dict:
+    """1단계 화면에 보여 줄 ‘무엇을 하면 되는지’ 정리 (테스트하기 쉬운 순수 함수)"""
+    usb = usb or {}
+    plan = {
+        "next": "",                      # 다음에 누를 버튼 이름
+        "ready": bool(usb.get("ready")),
+        "iso_name": "",
+        "steps": [],
+    }
+    if not usb.get("exists"):
+        plan["next"] = "usb_refresh"
+        plan["steps"] = ["USB 를 컴퓨터에 꽂아 주세요"]
+        return plan
+    if not usb.get("ventoy"):
+        plan["next"] = "ventoy_install"
+    iso = pick_usb_iso(usb, (opts or {}).get("usb_iso_name") or "")
+    plan["iso_name"] = next((i.get("name") or "" for i in usb.get("isos") or []
+                            if i.get("path") == iso), "")
+    if not iso:
+        plan["next"] = plan["next"] or "iso_copy"
+        plan["steps"].append("순정 윈도우 .iso 파일을 USB 에 복사해 주세요")
+    if plan["ready"]:
+        plan["next"] = "next_step"
+        plan["steps"].append("준비 끝 — [다음 단계]로 넘어가세요")
+    return plan
 
 
 # ---------------------------------------------------------------------------

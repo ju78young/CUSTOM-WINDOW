@@ -298,6 +298,11 @@ function Get-KnownSilentArguments {
         @('keepassxc', '/qn /norestart'),
         @('onlyoffice', '/VERYSILENT /NORESTART'),
         @('desktopeditors', '/VERYSILENT /NORESTART'),
+        @('libreoffice', '/qn /norestart'),
+        @('pdfarranger', '/qn /norestart'),
+        @('pdfsam', '/qn /norestart'),
+        @('gimp', '/VERYSILENT /NORESTART'),
+        @('pinta', '/S'),
         @('googlechromestandaloneenterprise', '/silent /install'),
         @('chrome', '/silent /install')
     )
@@ -481,6 +486,25 @@ function Invoke-AppInstall {
 # 추가 설치 파일 찾기 (ISO 안 + USB 루트의 ExtraApps / 추가설치 폴더)
 # ---------------------------------------------------------------------------
 
+function Find-ExtraAppsFolder {
+    # USB(또는 다른 드라이브) 맨 위의 ExtraApps / 추가설치 폴더를 찾는다 (Ventoy USB 판)
+    param([string]$Default = '')
+    $folderNames = @('ExtraApps', '추가설치')
+    $volumes = @()
+    try {
+        $volumes = Get-CimInstance -ClassName Win32_LogicalDisk -ErrorAction Stop |
+            Where-Object { $_.DriveType -eq 2 -or $_.DriveType -eq 3 }
+    }
+    catch { $volumes = @() }
+    foreach ($vol in $volumes) {
+        foreach ($folderName in $folderNames) {
+            $candidate = $vol.DeviceID + '\' + $folderName
+            if (Test-Path -LiteralPath $candidate) { return $candidate }
+        }
+    }
+    return $Default
+}
+
 function Get-ExtraAppFiles {
     param([string]$PrimaryDir = 'C:\Setup\Apps\Extra')
 
@@ -549,7 +573,8 @@ function Get-ExtraInstallRecordPath {
 function Invoke-ExtraApps {
     param(
         [string]$ExtraDir = 'C:\Setup\Apps\Extra',
-        [int]$TimeoutMinutes = 10
+        [int]$TimeoutMinutes = 10,
+        [string[]]$SkipNames = @()
     )
 
     $summary = [pscustomobject]@{
@@ -579,6 +604,11 @@ function Invoke-ExtraApps {
     }
 
     foreach ($f in $files) {
+        if ($SkipNames -and ($SkipNames -contains $f.Name)) {
+            Write-InstallLog ('  [이미 설치함] ' + $f.Name) 'DarkGray'
+            $summary.Skipped = $summary.Skipped + 1
+            continue
+        }
         $recordKey = ($f.Name.ToLowerInvariant() + '|' + $f.Length)
         if ($already.ContainsKey($recordKey)) {
             Write-InstallLog ('  [이미 설치함] ' + $f.Name) 'DarkGray'

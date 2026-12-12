@@ -2,12 +2,12 @@
 # -*- coding: utf-8 -*-
 """윈도우 커스텀 빌더 — 설치형(Setup.exe) 빌드
 
-    python3 build_setup.py                 # dist/WinCustomBuilder-Setup-v1.1.0.exe
+    python3 build_setup.py                 # dist/WinCustomBuilder-Setup-v1.2.0.exe
     python3 build_setup.py --stage only    # 묶을 내용(payload)만 만들고 멈춤
     python3 build_setup.py --verify        # 만든 Setup.exe 안을 다시 열어 확인
 
 만드는 것
-    dist/WinCustomBuilder-Setup-v1.1.0.exe
+    dist/WinCustomBuilder-Setup-v1.2.0.exe
       → %LOCALAPPDATA%\\WinCustomBuilder 에 설치 (관리자 권한 없이 설치)
         바탕화면·시작 메뉴 바로가기, 제거 프로그램(Windows 설정 → 앱)
       → 파이썬이 없는 PC 에서도 창이 바로 열리도록
@@ -41,7 +41,7 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 APPNAME = "윈도우 커스텀 빌더"
 DIST = Path(os.environ.get("WCB_DIST_DIR") or (HERE / "dist"))
 BUILD = Path(os.environ.get("WCB_BUILD_DIR") or (HERE / "build" / "setup"))
